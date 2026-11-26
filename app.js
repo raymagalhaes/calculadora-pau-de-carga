@@ -25,8 +25,6 @@ try {
 } catch { /* Sessão sem armazenamento. */ }
 let values = { ...defaults, ...saved.values };
 let lastValues = { ...values };
-let axis = Array.isArray(saved.axis) && saved.axis.length === 3 && saved.axis.every(Number.isFinite)
-  && Math.abs(Math.hypot(...saved.axis) - 1) < 1e-6 ? saved.axis : null;
 let theme = ['light', 'dark'].includes(saved.theme) ? saved.theme : '';
 let positionLimit = 100;
 let fixLocked = saved.fixLocked === true;
@@ -34,7 +32,7 @@ let anchorHeight = Number.isFinite(saved.anchorHeight) ? Math.max(0, Math.min(6,
 
 function persist() {
   for (const key of keys) if (values[key] !== null) lastValues[key] = values[key];
-  try { localStorage.setItem(storageKey, JSON.stringify({ values: lastValues, axis, theme, fixLocked, anchorHeight })); } catch { /* Os controles continuam disponíveis. */ }
+  try { localStorage.setItem(storageKey, JSON.stringify({ values: lastValues, theme, fixLocked, anchorHeight })); } catch { /* Os controles continuam disponíveis. */ }
 }
 
 // Ângulo do cabo como offset da vertical: 0° para cima, 90° horizontal.
@@ -258,7 +256,7 @@ function showSensorSample(vector, key, now) {
   lastSensorDisplay = now;
   const magnitude = Math.hypot(...vector);
   const unit = vector.map(value => value / magnitude);
-  const reference = key === 'calibrate' ? phoneAxis : (axis ?? phoneAxis);
+  const reference = phoneAxis;
   const angle = degrees(Math.acos(clamp(Math.abs(dot(unit, reference)))));
   $('sensor-angle').textContent = `${angle.toFixed(1).replace('.', ',')}°`;
   $('sensor-axes').textContent = ['X', 'Y', 'Z'].map((name, index) => `${name}: ${vector[index].toFixed(2).replace('.', ',')}`).join(' · ') + ' m/s²';
@@ -308,12 +306,9 @@ function collectMotion(onProgress, onSample) {
     }, measurementWindowMs);
   });
 }
-function calibrationStatus() {
-  $('calibration').textContent = axis ? 'Calibração registrada' : 'Eixo longitudinal padrão';
-}
 async function measure(key) {
   if (measuring) return;
-  if (key !== 'calibrate') clearPending(key);
+  clearPending(key);
   sensorReadout.hidden = false;
   sensorReadout.classList.add('sensor-active');
   $('sensor-angle').textContent = '—';
@@ -327,7 +322,7 @@ async function measure(key) {
     return;
   }
   measuring = true;
-  const buttons = ['calibrate', 'measure-theta', 'measure-cable', 'reset'].map($);
+  const buttons = ['measure-theta', 'measure-cable', 'reset'].map($);
   buttons.forEach(button => { button.disabled = true; });
   try {
     if (typeof DeviceMotionEvent.requestPermission === 'function') {
@@ -337,17 +332,7 @@ async function measure(key) {
     }
     sensor.textContent = 'Lendo acelerômetro…';
     const unit = await collectMotion(message => { sensor.textContent = message; $('sensor-phase').textContent = message; }, (vector, now) => showSensorSample(vector, key, now));
-    if (key === 'calibrate') {
-      if (Math.abs(dot(unit, phoneAxis)) < Math.cos(radians(15))) throw new Error('Posicione o celular na vertical, com o topo para cima, e repita a calibração.');
-      axis = unit;
-      clearPending('theta');
-      clearPending('cable');
-      persist();
-      calibrationStatus();
-      sensor.textContent = 'Calibração concluída.';
-      $('sensor-phase').textContent = 'Calibração concluída.';
-    } else {
-      const angle = degrees(Math.acos(clamp(Math.abs(dot(unit, axis ?? phoneAxis)))));
+      const angle = degrees(Math.acos(clamp(Math.abs(dot(unit, phoneAxis)))));
       pending[key] = Math.round(angle * 10) / 10;
       $(`preview-${key}`).textContent = `Leitura: ${format(pending[key])}°. Registre para aplicar.`;
       $(`save-${key}`).disabled = false;
@@ -355,7 +340,6 @@ async function measure(key) {
       sensor.textContent = 'Leitura capturada. Confirme em Registrar para aplicar o ângulo.';
       $('sensor-angle').textContent = `${format(pending[key])}°`;
       $('sensor-phase').textContent = 'Leitura capturada. Toque em Registrar.';
-    }
   } catch (error) {
     sensor.textContent = error.message;
     $('sensor-phase').textContent = error.message;
@@ -389,7 +373,6 @@ for (const key of ['theta', 'cable']) {
     $(`preview-${key}`).textContent = 'Medição registrada.';
   });
 }
-$('calibrate').addEventListener('click', () => measure('calibrate'));
 for (const [slider, field] of [['theta-slider', 'theta'], ['cable-slider', 'cable'], ['load-slider', 'P']]) {
   $(slider).addEventListener('input', event => {
     $(field).value = event.target.value;
@@ -446,7 +429,6 @@ $('theme').addEventListener('click', () => {
 darkPreference.addEventListener('change', applyTheme);
 applyTheme();
 writeValues();
-calibrationStatus();
 render();
 
 
