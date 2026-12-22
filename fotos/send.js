@@ -1,4 +1,4 @@
-import { getBlob } from './storage.js';
+import { fetchImage as getBlob } from './team-sync.js';
 import { tagJPEG } from './metadata.js';
 import { stamp } from './imaging.js';
 import { packageReport, photoName } from './export.js';

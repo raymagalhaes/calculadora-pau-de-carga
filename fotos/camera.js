@@ -17,6 +17,10 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   let sensors = {gps:null, heading:null}, stopSensors;
   let message = 'Abrindo câmera…';
   const editor=$('addressEdit'), field=$('addressInput'), hint=$('addressHint');
+  const guest=Boolean(site.team && !site.team.admin);
+  const addressButton=$('cameraAddress');
+  addressButton.className=guest?'readOnly':'';
+  addressButton.title=guest?'Endereço da obra':'Editar endereço da obra';
   let suggestion='', attempted=false, searching=false, addressError='', manual=false;
   let savedLive=false, draftSource, lookup, writing=false;
   const stop = media => media?.getTracks().forEach(track => track.stop());
@@ -41,7 +45,8 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
 
   function showAddress(){
     const imported=review?.data.source==='gallery';
-    const label=address() || (imported ? 'Informar endereço da obra' :
+    const label=address() || (guest ? 'Endereço da obra não informado' :
+      imported ? 'Informar endereço da obra' :
       searching ? 'Buscando endereço…' : addressError ||
       (sensors.gpsStatus==='Buscando GPS…' ? 'Aguardando GPS para o endereço…' : 'Definir endereço da obra'));
     if($('addressText').textContent!==label)$('addressText').textContent=label;
@@ -67,7 +72,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   }
 
   function autoLocate(){
-    if(!active()||attempted||site.address||manual||message||review?.data.source==='gallery')return;
+    if(guest||!active()||attempted||site.address||manual||message||review?.data.source==='gallery')return;
     const gps=review?.data.gps||sensors.gps;
     if(!gps)return;
     attempted=searching=true;
@@ -93,6 +98,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
 
   let fieldTouched=false;
   click('cameraAddress',()=>{
+    if(guest)return;
     field.value=address();
     fieldTouched=false;
     draftSource=site.addressSource||(field.value?'photon':'manual');
@@ -105,6 +111,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   on(field,'input',()=>{fieldTouched=true;draftSource='manual'});
   click('cancelAddress',()=>editor.close());
   click('retryAddress',async()=>{
+    if(guest)return;
     const retry=$('retryAddress');
     retry.disabled=true;
     const before=field.value;
@@ -130,6 +137,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   });
   on($('addressForm'),'submit',async event=>{
     event.preventDefault();
+    if(guest)return;
     const value=normalizeAddress(field.value);
     if(!value){hint.textContent='Digite o endereço da obra.';return}
     const button=$('confirmAddress');
@@ -192,7 +200,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     $('metrics').textContent = [az, row.target != null ? 'Alvo ' + row.target + '°' : '', location].filter(Boolean).join(' · ');
     autoLocate();
     showAddress();
-    // O endereço tem uma linha própria, fixa e editável acima das demais leituras.
+    // O endereço tem uma linha própria acima das demais leituras.
     const details=meta.address?caption({...meta,address:''}):meta.caption;
     if($('sub').textContent!==details)$('sub').textContent=details;
   }
@@ -200,7 +208,8 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   function controls() {
     const ready = video.readyState >= 2 && video.videoWidth && stream?.active && !message;
     $('shoot').disabled = busy || !ready;
-    for (const id of ['slot','advance','import','note','again','save','more','exit','cameraAddress']) $(id).disabled = busy;
+    for (const id of ['slot','advance','import','note','again','save','more','exit']) $(id).disabled = busy;
+    addressButton.disabled=guest||busy;
     $('live').hidden = video.hidden = !!review;
     $('confirm').hidden = $('review').hidden = !review;
     const status = busy ? (review ? 'Salvando…' : 'Preparando foto…') : review ? '' : message;
@@ -277,7 +286,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
       if (more) advance(true);
       else {
         close();
-        notify(photo.meta.address||site.address?'Foto salva.':searching&&savedLive?
+        notify(guest||photo.meta.address||site.address?'Foto salva.':searching&&savedLive?
           'Foto salva. Buscando o endereço da obra…':'Foto salva sem endereço. Toque em “Definir agora” para completar.');
       }
     } catch (error) {

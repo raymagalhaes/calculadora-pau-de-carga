@@ -1,0 +1,106 @@
+#addressBar:disabled, #cameraAddress.readOnly {opacity:1}
+#cameraAddress.readOnly svg {display:none}
+#teamBar {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:5px 9px;
+  margin:-8px 0 18px;
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:14px;
+  --team-ink:var(--muted);
+}
+#teamBar:empty {display:none}
+#teamOpen {
+  display:flex;
+  align-items:center;
+  gap:11px;
+  min-height:46px;
+  flex:1;
+  min-width:0;
+  text-align:left;
+  padding:2px 5px 2px 0;
+  border-radius:9px;
+}
+#teamBar .teamGlyph {
+  width:38px;
+  height:38px;
+  flex:none;
+  display:grid;
+  place-items:center;
+  background:#fff0e4;
+  color:#a14000;
+  border-radius:10px;
+}
+#teamBar .teamName {font-weight:700}
+#teamSummary {
+  color:var(--team-ink);
+  font-size:15px;
+  font-weight:560;
+  line-height:1.25;
+  overflow-wrap:anywhere;
+}
+#teamBar[data-tone="shared"] {--team-ink:#096849}
+#teamBar[data-tone="waiting"] {--team-ink:#944707}
+#teamBar[data-tone="error"] {--team-ink:#9b3419}
+#teamBar[data-tone="busy"] {--team-ink:#205783}
+#teamRefresh {min-height:44px;padding:8px 12px;min-width:44px;font-size:16px}
+#teamDialog {
+  width:min(94vw,510px);
+  max-height:92dvh;
+  padding:clamp(16px,4vw,22px);
+  background:white;
+  color:#142337;
+  border-radius:18px;
+  font-size:16px;
+  overflow-wrap:anywhere;
+  overscroll-behavior:contain;
+}
+#teamTitle {display:flex;align-items:center;gap:10px}
+#teamTitle svg {color:#aa4700}
+#teamDialog .teamInfo {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:5px 12px;
+  flex-wrap:wrap;
+  margin-top:14px;
+}
+#teamSite {font-size:18px}
+#teamCount {color:var(--muted);font-weight:580}
+#teamDialog .teamStatus {
+  color:var(--muted);
+  margin:3px 0 16px;
+  font-size:15px;
+}
+#teamError {color:#983313;font-weight:600}
+#teamDialog .teamWarning {background:#fff2e5;border-radius:11px;color:#673508;padding:13px}
+#teamDialog label {font-weight:650}
+#teamDialog .stack {grid-template-columns:minmax(0,1fr)}
+#teamDialog .teamButtons {display:flex;gap:9px;flex-wrap:wrap}
+#teamDialog .teamButtons .btn {flex:1 0 auto;padding:9px 13px}
+#teamDialog input {font-size:16px}
+#teamDialog small {margin-top:0}
+#teamLink {background:#f4f6f9}
+#teamFeedback:not(:empty) {color:#085844;font-weight:600;margin-top:12px}
+#teamJoin {border-top:1px solid var(--line);margin-top:18px}
+#teamJoin summary {padding:13px 0 6px;cursor:pointer;color:#8e3b05;font-size:17px;font-weight:650}
+#teamJoin form {margin-top:9px}
+@media(max-width:720px){
+  #teamBar {margin:-3px 0 17px}
+  #teamOpen {gap:9px}
+  #teamRefresh {padding:8px}
+  #teamRefresh span {display:none}
+}
+@media(max-width:430px){
+  #teamOpen {display:grid;grid-template-columns:38px minmax(0,1fr);column-gap:10px;row-gap:2px;line-height:1.22}
+  #teamBar .teamGlyph {grid-column:1;grid-row:1/3}
+  #teamSummary {grid-column:2}
+}
+@media(prefers-reduced-motion:no-preference){
+  #teamBar[data-tone="busy"] #teamRefresh svg {animation:caw-refresh 1.8s linear infinite}
+  @keyframes caw-refresh {to{transform:rotate(360deg)}}
+}
+
+#edit:disabled,#addressBar:disabled {opacity:1}
