@@ -139,8 +139,6 @@ export function caption(meta) {
     meta.note,
     dateLabel(meta),
     gps ? 'Lat ' + gps.latitude.toFixed(6) + '°   Long ' + gps.longitude.toFixed(6) + '°' : 'GPS indisponível',
-    gps && [gps.altitude != null ? 'Altitude ' + gps.altitude.toFixed(1) + ' m' : '',
-      gps.accuracy != null ? 'Precisão ±' + gps.accuracy.toFixed(1) + ' m' : ''].filter(Boolean).join('   '),
     heading ? 'Azimute ' + bearing(heading.degrees) + (heading.reference === 'M' ? ' (magnético)' : ' (verdadeiro)') :
       'Azimute indisponível'
   ];

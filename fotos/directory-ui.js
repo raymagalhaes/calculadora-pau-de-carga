@@ -58,7 +58,7 @@ export function setupDirectory({create,join,refresh,open}){
       <div id="dirLegacyRows" class="dir-group"></div>
     </section>
     <button type="button" id="dirJoin">Entrar por link</button>
-    <a id="dirUpdate" href="./atualizar.html?v=13">Fotos CAW v13 · Atualizar aplicativo</a>`;
+    <a id="dirUpdate" href="./atualizar.html?v=14">Fotos CAW v14 · Atualizar aplicativo</a>`;
   const search=$('dirSearch'), buttons=new Map();
   let state={entries:[],loading:true,opening:null};
   $('dirCreate').onclick=()=>create();

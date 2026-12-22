@@ -203,7 +203,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     const imported = meta.source === 'gallery';
     const az = heading ? bearing(heading.degrees) :
       imported || front ? 'Sem azimute' : sensors.headingStatus;
-    const location = gps ? (gps.accuracy == null ? 'GPS' : 'GPS ±' + Math.ceil(gps.accuracy) + ' m') :
+    const location = gps ? 'GPS' :
       imported ? 'Sem GPS' : sensors.gpsStatus;
     $('metrics').textContent = [az, row.target != null ? 'Alvo ' + row.target + '°' : '', location].filter(Boolean).join(' · ');
     autoLocate();
