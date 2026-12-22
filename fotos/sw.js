@@ -1,0 +1,20 @@
+const prefix='caw-fotos:'+self.registration.scope;
+const version=prefix+'-1';
+const files=["./app.js","./camera.css","./camera.js","./export.js","./icon-192.png","./icon-512.png","./icon.svg","./imaging.js","./import.js","./index.html","./manifest.webmanifest","./metadata.js","./prime.js","./roteiro.js","./send.js","./sensors.js","./storage.js","./style.css","./torre.svg","./ui.js","./zip.js"];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(version);
+  await cache.addAll(files.map(path=>new Request(path,{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  for(const name of await caches.keys()) if(name.startsWith(prefix+'-')&&name!==version)await caches.delete(name);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+  const url=new URL(event.request.url);
+  if(event.request.method!=='GET'||!url.href.startsWith(self.registration.scope))return;
+  const file='./'+url.pathname.slice(new URL(self.registration.scope).pathname.length);
+  const key=file==='./'?'./index.html':file;
+  if(files.includes(key)) event.respondWith(caches.open(version).then(async cache=>
+    (await cache.match(key))||fetch(event.request)));
+});

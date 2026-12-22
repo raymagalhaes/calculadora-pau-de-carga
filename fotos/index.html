@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#142337">
+<meta name="description" content="Relatório fotográfico de torres com GPS, bússola e exportação por obra.">
+<title>Fotos CAW · Relatório de torre</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./camera.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><img src="./icon.svg" alt="" width="36" height="36">Fotos <b>CAW</b></div>
+  <nav id="tabs" aria-label="Menu principal"></nav>
+  <button id="sites" class="btn"><i data-icon="folder"></i>Obras</button>
+</div></header>
+<main class="wrap">
+  <section id="hero"></section>
+  <section id="checklist" hidden>
+    <div class="layout">
+      <aside id="stages" class="panel"></aside>
+      <div class="content">
+        <div class="toolbar">
+          <label class="search"><i data-icon="search"></i><input type="search" id="query" placeholder="Buscar por nome ou número" aria-label="Buscar item"></label>
+          <select id="stage" aria-label="Escolher etapa"></select>
+          <select id="status" aria-label="Filtrar por situação"><option value="">Todos</option><option value="open">Pendentes</option><option value="done">Concluídos</option></select>
+        </div>
+        <div id="rows"></div>
+      </div>
+    </div>
+  </section>
+  <section id="gallery" hidden></section>
+  <section id="send" hidden></section>
+  <p id="foot" class="muted">Abrindo o relatório…</p>
+</main>
+<dialog id="sheet"></dialog>
+<dialog id="camera" aria-label="Fotografar item">
+  <div id="camBody">
+    <div class="camTop">
+      <button class="round" id="exit" aria-label="Sair da câmera"><i data-icon="close"></i></button>
+      <div><small id="counter"></small><h3 id="subject"></h3></div>
+      <button id="overlay" class="round" aria-label="Mostrar ou ocultar legenda" title="Legenda"><i data-icon="caption"></i></button>
+    </div>
+    <div id="frame">
+      <video muted playsinline autoplay></video>
+      <img id="review" alt="Foto capturada" hidden>
+      <div id="camMsg" role="status">Abrindo câmera…</div>
+      <div id="metrics"></div>
+      <div id="sub"></div>
+    </div>
+    <div class="camBottom">
+      <select id="slot" aria-label="Escolher foto do item"></select>
+      <div id="live">
+        <button id="import"><i data-icon="image"></i>Importar</button>
+        <input type="file" id="file" accept="image/*" hidden>
+        <button id="shoot" disabled aria-label="Tirar foto"></button>
+        <button id="advance"><i data-icon="next"></i>Próximo</button>
+      </div>
+      <div id="confirm" hidden>
+        <input id="note" placeholder="Observação (opcional)" maxlength="160" aria-label="Observação">
+        <div class="actions">
+          <button class="btn" id="again">Refazer</button>
+          <button class="btn" id="save">Salvar</button>
+          <button class="btn primary" id="more">Salvar e seguir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
