@@ -87,11 +87,15 @@ h2{font-size:18px;line-height:1.35}
 figure h2{display:flex;align-items:baseline;gap:10px;padding:15px 16px}
 strong{letter-spacing:.04em;font:600 14px monospace;color:#087965}
 figure p{padding:0 16px 12px;color:#546570;font-size:14px}
-.media{display:grid;isolation:isolate;flex:1;background:#172d39}
+.media{display:grid;isolation:isolate;background:transparent}
 .media>*{grid-area:1 / 1;min-width:0}
-img{display:block;width:100%;height:100%;max-height:75vh;object-fit:contain;align-self:center}
-.caption{align-self:end;z-index:1;color:white;background:#071b29e6;padding:14px 16px;
-  font:500 15px/1.5 system-ui,sans-serif;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+img{display:block;width:100%;height:auto;align-self:end}
+.caption{align-self:end;z-index:1;color:white;padding:12px;
+  font:650 16px/1.35 system-ui,sans-serif;white-space:pre-wrap;font-variant-numeric:tabular-nums;
+  text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 1px 3px #000}
+@supports (paint-order:stroke fill) and (-webkit-text-stroke:1px #000){
+  .caption{-webkit-text-stroke:.16em #090b0e;paint-order:stroke fill;text-shadow:0 1px 2px #0009}
+}
 .caption::first-line{font-weight:700}
 #sub:not(:checked)~main .caption{display:none}
 figcaption{padding:12px 16px;color:#21635c;display:flex;gap:15px;font-size:14px;font-weight:600}
@@ -117,7 +121,7 @@ footer{margin-top:24px;color:#506578;font-size:13px}
   figure{border-radius:0;padding:3mm;margin-bottom:4mm;overflow:visible}
   figure p{padding:0 0 2mm;font-size:10pt}
   img{width:auto;height:auto;max-width:100%;max-height:96mm;margin:auto}
-  .caption{font-size:10pt;padding:2mm 0 0}
+  .caption{font-size:10pt;padding:2mm 0 0;text-shadow:none;-webkit-text-stroke:0}
 }`;
 
 function photoCard({ meta, jpg, xmp, txt }, i, total) {

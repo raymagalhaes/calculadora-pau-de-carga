@@ -80,39 +80,39 @@ function wrap(ctx, text, maxWidth) {
 export async function stamp(blob, caption) {
   const ctx = await frame(blob);
   const { width, height } = ctx.canvas;
-  const margin = Math.min(width, height) * 0.018;
+  const margin = Math.min(width, height) * 0.025;
   const paragraphs = caption.trim().split(/\r?\n/).filter(Boolean);
   // Mantenha a legenda legível na tela do celular em ambas as orientações.
   // Só reduza a fonte se as linhas cobrirem mais de 45% da altura da imagem.
   let size = Math.min(width / 23, height / 22);
-  let rows, pad, lineHeight, boxWidth, boxHeight;
+  let rows, inset, lineHeight, textHeight;
   for (;;) {
-    pad = size * 0.55;
-    lineHeight = size * 1.24;
-    const maxWidth = width - 2 * (margin + pad);
+    // Deixe folga para o contorno, inclusive nas bordas da última linha.
+    inset = margin + size * 0.16;
+    lineHeight = size * 1.28;
+    const maxWidth = width - 2 * inset;
     rows = [];
-    boxWidth = 0;
     paragraphs.forEach((text, i) => {
-      ctx.font = (i ? '500 ' : '700 ') + size + 'px system-ui, Arial, sans-serif';
+      ctx.font = (i ? '600 ' : '700 ') + size + 'px system-ui, Arial, "Liberation Sans", sans-serif';
       for (const line of wrap(ctx, text, maxWidth)) {
         rows.push({ line, font: ctx.font });
-        boxWidth = Math.max(boxWidth, ctx.measureText(line).width);
       }
     });
-    boxHeight = rows.length * lineHeight + 2 * pad;
-    if (boxHeight <= height * 0.45 || size <= 1) break;
-    size *= Math.min(0.97, Math.sqrt(height * 0.45 / boxHeight));
+    textHeight = rows.length * lineHeight;
+    if (textHeight <= height * 0.45 || size <= 1) break;
+    size *= Math.min(0.97, Math.sqrt(height * 0.45 / textHeight));
   }
-  const top = height - margin - boxHeight;
-  ctx.fillStyle = 'rgba(6, 15, 26, 0.88)';
-  ctx.fillRect(margin, top, boxWidth + 2 * pad, boxHeight);
-  ctx.fillStyle = '#ff8129';
-  ctx.fillRect(margin, top, size * 0.18, boxHeight);
+  const top = height - inset - textHeight;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.14;
+  ctx.strokeStyle = '#000';
   ctx.fillStyle = '#fff';
   ctx.textBaseline = 'middle';
   rows.forEach(({ line, font }, i) => {
     ctx.font = font;
-    ctx.fillText(line, margin + pad, top + pad + (i + 0.5) * lineHeight);
+    const y = top + (i + 0.5) * lineHeight;
+    ctx.strokeText(line, inset, y);
+    ctx.fillText(line, inset, y);
   });
   return jpeg(ctx.canvas);
 }

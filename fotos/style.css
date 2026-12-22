@@ -79,9 +79,21 @@ dialog::backdrop{background:#071326ad}
 #sheet label{font-weight:600;font-size:17px}
 #sheet input:not([type=checkbox]),#sheet select{margin-top:6px;font-size:17px;font-weight:450}
 #sheet .actions .btn{flex:auto}.site{justify-content:space-between;text-align:left;overflow-wrap:anywhere}
-.viewer{background:#142337;position:relative;border-radius:11px;overflow:hidden}
-.viewer img{width:100%;max-height:52dvh;object-fit:contain;display:block}
-.caption{position:absolute;bottom:7px;left:7px;right:7px;background:#071526e8;color:white;border-left:3px solid var(--accent);padding:11px;font-size:16px;font-weight:500;line-height:1.4;white-space:pre-line;max-height:65%;overflow:auto;overflow-wrap:anywhere}
+.viewer{position:relative;border-radius:11px;overflow:hidden;justify-self:center;max-width:100%;min-width:0}
+.viewer img{width:auto;height:auto;max-width:100%;max-height:58dvh;display:block}
+.caption{position:absolute;bottom:7px;left:7px;right:7px;padding:5px;font-size:16px;font-weight:650;line-height:1.35;white-space:pre-line;max-height:65%;overflow:auto;overflow-wrap:anywhere}
+/* O contorno segue as letras e não encobre a foto entre as linhas. */
+.caption,#sub,#metrics,#addressText,#camMsg{
+  color:#fff;
+  text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 1px 3px #000;
+}
+@supports (paint-order:stroke fill) and (-webkit-text-stroke:1px #000){
+  .caption,#sub,#metrics,#addressText,#camMsg{
+    -webkit-text-stroke:.16em #090b0e;
+    paint-order:stroke fill;
+    text-shadow:0 1px 2px #0009;
+  }
+}
 #toast{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;width:max-content;max-width:90vw;transform:translateX(-50%);background:#142337;color:white;padding:14px 18px;box-shadow:0 5px 20px #0002;border-radius:12px;z-index:99;pointer-events:none}
 @media(hover:hover){button:hover{filter:brightness(.94)}.entry:hover,#stages button:hover{background:#f8fafc}}
 @media(max-width:900px){

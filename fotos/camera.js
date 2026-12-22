@@ -22,6 +22,19 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   const stop = media => media?.getTracks().forEach(track => track.stop());
   const active = () => dialog.open && !events.signal.aborted;
 
+  // Siga a foto sem recortá-la, mesmo se sua proporção diferir da tela.
+  function placeLegend(){
+    const frame=$('frame'), still=$('review');
+    const width=review?still.naturalWidth:video.videoWidth;
+    const height=review?still.naturalHeight:video.videoHeight;
+    const w=frame.clientWidth, h=frame.clientHeight;
+    if(!w||!h)return;
+    const scale=width&&height?Math.min(w/width,h/height):0;
+    const x=scale?Math.max(0,(w-Math.max(256,width*scale))/2):0;
+    const y=scale?Math.max(0,(h-Math.max(210,height*scale))/2):0;
+    frame.style.padding=Math.round(y)+'px '+Math.round(x)+'px';
+  }
+
   function address(){
     return site.address || (review?.data.source==='gallery'?'':suggestion);
   }
@@ -135,6 +148,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     preview = review = null;
     $('review').removeAttribute('src');
     $('note').value = '';
+    placeLegend();
   }
 
   function close() {
@@ -312,6 +326,14 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   on(dialog, 'close', close);
   on(window, 'pagehide', close);
   on(video, 'canplay', controls);
+  on(video, 'resize', placeLegend);
+  on($('review'), 'load', placeLegend);
+  on(window, 'resize', placeLegend);
+  if(typeof ResizeObserver!=='undefined'){
+    const observer=new ResizeObserver(placeLegend);
+    observer.observe($('frame'),{box:'border-box'});
+    events.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+  }
   on($('slot'), 'change', () => { slot = Number($('slot').value); readings(); });
   on($('note'), 'input', readings);
   click('overlay', () => {
