@@ -122,6 +122,7 @@ export function caption(meta) {
   const {gps, heading} = meta;
   const text = [
     meta.site + ' · ' + pad(meta.item) + '. ' + meta.title + (meta.variant ? ' · ' + meta.variant : ''),
+    meta.address,
     meta.note,
     localTime(meta) + (meta.timeSource === 'import' ? ' (importação)' : meta.assumedOffset ? ' (fuso local)' : ''),
     gps ? 'Lat ' + gps.latitude.toFixed(6) + '°   Long ' + gps.longitude.toFixed(6) + '°' : 'GPS indisponível',

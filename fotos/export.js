@@ -51,7 +51,11 @@ function reportData(site, photos, rows) {
   });
   return {
     generatedAt: new Date().toISOString(),
-    site: { id: site.id, name: site.name, template: site.template, hasMW: site.hasMW !== false },
+    site: {
+      id: site.id, name: site.name, address: site.address || '',
+      addressSource: site.addressSource === 'photon' ? 'photon' : undefined,
+      template: site.template, hasMW: site.hasMW !== false
+    },
     items, pending, photos: files
   };
 }
@@ -66,6 +70,7 @@ header b{letter-spacing:.12em;font-size:12px;color:#8ee5d1;text-transform:upperc
 h1,h2,p,figure{margin:0}
 h1{font-size:clamp(24px,5vw,41px);line-height:1.15;margin:.4em 0}
 header p{font-size:14px;color:#e2eff3}
+header .address{color:inherit;font-weight:600;font-size:16px;overflow-wrap:anywhere;margin-bottom:10px}
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:20px}
 a{color:inherit;text-underline-offset:3px}
 nav a,nav span{background:#23465b;padding:7px 13px;border-radius:8px;font-weight:600}
@@ -105,7 +110,9 @@ footer{margin-top:24px;color:#506578;font-size:13px}
   h2,figure h2{font-size:11pt;padding:0 0 2mm}
   .group,.group small{background:white;color:black}
   .group{font-size:14pt;padding:2mm 3mm;border-radius:0;margin:4mm 0 2mm;border-color:#142337}
-  nav,input,label,figcaption,footer{display:none}
+  nav,input,label,figcaption,footer span{display:none}
+  footer{margin-top:0}
+  footer>a{display:block;margin-top:4mm}
   main,.media,figure{display:block}
   figure{border-radius:0;padding:3mm;margin-bottom:4mm;overflow:visible}
   figure p{padding:0 0 2mm;font-size:10pt}
@@ -166,6 +173,7 @@ function htmlReport({ generatedAt, site, photos, items, pending }) {
 <header>
   <b>CAW${site.template === 'prime' ? ' Prime' : ''} · Relatório de fotos da torre</b>
   <h1>${esc(site.name)}</h1>
+  ${site.address.trim() ? `<p class="address">${esc(site.address)}</p>` : ''}
   <p>Gerado em ${esc(time)} · ${numberOf(photos.length)} · Itens concluídos ${complete}/${items.length - skipped.length}</p>
   <nav>${pending.length ? `<a href="#pendentes">${pending.length} ${pending.length === 1 ? 'pendência' : 'pendências'}</a>` : '<span>Sem pendências</span>'}
     ${skipped.length ? `<a href="#dispensados">Não se aplica (${skipped.length})</a>` : ''}${links}</nav>
@@ -174,7 +182,8 @@ function htmlReport({ generatedAt, site, photos, items, pending }) {
 <main>${gallery}</main>
 ${list('pendentes', 'Fotos pendentes', pending)}
 ${list('dispensados', 'Não se aplica a esta obra', skipped)}
-<footer>Extraia todo o ZIP e mantenha a pasta de fotos junto deste relatório. <a href="relatorio.json" download>Baixar dados em JSON</a></footer>
+<footer><span>Extraia todo o ZIP e mantenha a pasta de fotos junto deste relatório. <a href="relatorio.json" download>Baixar dados em JSON</a></span>
+${site.addressSource === 'photon' ? '<a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap contributors</a>' : ''}</footer>
 </body></html>`;
 }
 

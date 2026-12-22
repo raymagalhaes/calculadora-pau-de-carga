@@ -46,7 +46,8 @@ export function openCamera(site, photos, itemId, onChange) {
   function metadata() {
     const meta = {
       ...(review?.data || liveData()), item:row.id, slot, title:row.title, sector:row.sector,
-      site:site.name, variant:row.slots[slot], note:$('note').value.trim()
+      site:site.name, address:site.address||'', addressSource:site.addressSource,
+      variant:row.slots[slot], note:$('note').value.trim()
     };
     meta.caption = caption(meta);
     return meta;

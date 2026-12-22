@@ -70,6 +70,12 @@ body:has(dialog[open]){overflow:hidden}
 dialog::backdrop{background:#071326ad}
 #sheet{width:min(94vw,510px);border-radius:18px;padding:20px;max-height:92dvh}
 #sheet .spread{margin-bottom:14px}
+#addressBar{display:block;margin:-6px 0 16px;padding:4px 0 4px 11px;text-align:left;line-height:1.4;font-size:16px;overflow-wrap:anywhere;border-left:3px solid var(--accent);color:#293d54}
+.addressField textarea{display:block;width:100%;margin:6px 0 9px;resize:vertical;min-height:88px;padding:10px 12px;color:inherit;font:inherit;line-height:1.35;border:1px solid #c3ced9;border-radius:10px}
+.addressField a{color:#224f79}
+.addressField small{margin-top:7px}
+#addressStatus{font-weight:650;color:#172e4b}
+#addressStatus:empty{display:none}
 #sheet label{font-weight:600;font-size:17px}
 #sheet input:not([type=checkbox]),#sheet select{margin-top:6px;font-size:17px;font-weight:450}
 #sheet .actions .btn{flex:auto}.site{justify-content:space-between;text-align:left;overflow-wrap:anywhere}

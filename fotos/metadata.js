@@ -26,6 +26,8 @@ function xmpCoord(n, ref) {
 export function sidecar(meta) {
   const { local, offset, pos, bearing } = values(meta);
   const fields = local ? { 'xmp:CreateDate': local + offset, 'exif:DateTimeOriginal': local + offset } : {};
+  if (meta.address) fields['caw:address'] = xml(meta.address);
+  if (meta.addressSource === 'photon') fields['dc:source'] = '© OpenStreetMap contributors · https://www.openstreetmap.org/copyright';
   if (pos) {
     fields['exif:GPSLatitude'] = xmpCoord(pos.latitude, pos.latitude < 0 ? 'S' : 'N');
     fields['exif:GPSLongitude'] = xmpCoord(pos.longitude, pos.longitude < 0 ? 'W' : 'E');

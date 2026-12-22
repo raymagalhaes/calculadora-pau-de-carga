@@ -6,6 +6,7 @@ import { sendPanel } from './send.js';
 import { tagJPEG } from './metadata.js';
 import { photoName } from './export.js';
 import { stamp } from './imaging.js';
+import { lookupAddress,normalizeAddress } from './address.js';
 
 const pages = [['checklist','Roteiro','list'],['gallery','Fotos','image'],['send','Enviar','share']];
 const models = {prime:'CAW Prime',classic:'Lista original'};
@@ -13,7 +14,7 @@ const modelLabel = s=>models[s.template]+' · '+progress(s,[]).length+' itens';
 const key = 'fotos-caw:'+new URL('.',import.meta.url).pathname;
 const sheet = $('sheet');
 let sites=[], site, photos=[], rows=[], page='checklist', stage=0, preview;
-const newSite = (name='Minha obra',template='prime')=>({id:crypto.randomUUID(),name,template,hasMW:true,skipped:[]});
+const newSite = (name='Minha obra',template='prime')=>({id:crypto.randomUUID(),name,address:'',template,hasMW:true,skipped:[]});
 const pending = row=>!row.done && !row.skipped;
 function hiddenNotice(){
   const hidden=photos.length-rows.reduce((n,r)=>n+r.shots.length,0);
@@ -37,6 +38,8 @@ async function choose(next){
   site=next;
   for(const p of photos){
     p.meta.site=site.name;
+    p.meta.address=site.address||'';
+    p.meta.addressSource=site.addressSource;
     p.meta.caption=caption(p.meta);
   }
   try{localStorage.setItem(key,site.id)}catch{}
@@ -55,6 +58,11 @@ function render(){
     '<div class="progressLabel"><span><b>'+filled+'</b> de '+total+' fotos previstas</span><b>'+pct+'%</b></div><progress value="'+filled+'" max="'+total+'"></progress></div>'+
     (page==='checklist'?'<button class="btn primary" id="resume">'+(next?icon('camera')+(photos.length?'Continuar':'Fotografar'):icon('share')+'Enviar fotos')+'</button>':'');
   $('edit').onclick=()=>editSite(site);
+  $('addressBar').hidden=!site.address;
+  if(site.address){
+    $('addressBar').textContent=site.address;
+    $('addressBar').onclick=()=>editSite(site);
+  }
   if($('resume')) $('resume').onclick=()=>next?shoot(next.id):go('send');
   if(page==='checklist') renderList();
   else if(page==='gallery') renderPhotos();
@@ -119,7 +127,7 @@ sheet.onclose=()=>{
   sheet.replaceChildren();
 };
 function siteList(){
-  modal('Obras neste aparelho','<div class="stack">'+sites.map(s=>'<button class="btn site" data-site="'+s.id+'"><span>'+esc(s.name)+'<small>'+modelLabel(s)+(s.hasMW===false?' · Sem MW':'')+'</small></span>'+icon(site.id===s.id?'check':'next')+'</button>').join('')+
+  modal('Obras neste aparelho','<div class="stack">'+sites.map(s=>'<button class="btn site" data-site="'+s.id+'"><span>'+esc(s.name)+(s.address?'<small>'+esc(s.address)+'</small>':'')+'<small>'+modelLabel(s)+(s.hasMW===false?' · Sem MW':'')+'</small></span>'+icon(site.id===s.id?'check':'next')+'</button>').join('')+
     '<button class="btn primary" id="new">'+icon('plus')+'Nova obra</button><button class="btn" id="rename">Editar obra atual</button></div>');
   $('new').onclick=()=>editSite(null);
   $('rename').onclick=()=>editSite(site);
@@ -127,6 +135,12 @@ function siteList(){
 function editSite(current,thenShoot){
   const locked=current&&photos.length>0;
   modal(current?'Dados da obra':'Nova obra','<form id="form" class="stack"><label>Nome ou código da obra<input id="name" maxlength="72" required placeholder="Digite o nome da obra" value="'+esc(current?.name==='Minha obra'?'':current?.name||'')+'"></label>'+
+    '<div class="addressField"><label for="address">Endereço completo da obra</label>'+
+    '<textarea id="address" rows="3" maxlength="260" placeholder="Rua ou estrada, número, complemento, bairro, cidade/UF e CEP">'+esc(current?.address||'')+'</textarea>'+
+    '<button type="button" class="btn" id="locate">Buscar pelo GPS</button>'+
+    '<small id="addressStatus" role="status"></small>'+
+    '<small>A busca envia as coordenadas atuais ao Photon. Dados © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.</small>'+
+    (locked?'<small>Ao salvar, o endereço vale também para as fotos já tiradas nesta obra.</small>':'')+'</div>'+
     '<label>Roteiro<select id="model" '+(locked?'disabled':'')+'>'+Object.entries(models).map(([v,title])=>'<option value="'+v+'">'+title+'</option>').join('')+'</select></label>'+
     '<label class="toggle"><input id="hasMW" type="checkbox" '+(current?.hasMW===false?'':'checked')+'> Torre com MW</label>'+
     '<strong id="modelTotal" aria-live="polite"></strong>'+
@@ -134,6 +148,36 @@ function editSite(current,thenShoot){
     '<button class="btn primary">'+(thenShoot?'Salvar e fotografar':'Salvar obra')+'</button>'+
     (current&&sites.length>1?'<button type="button" class="danger" id="removeSite">Excluir esta obra</button>':'')+'</form>');
   $('model').value=current?.template||'prime';
+  const address=$('address'), locate=$('locate'), status=$('addressStatus');
+  let controller=new AbortController();
+  sheet.addEventListener('close',()=>controller.abort(),{once:true});
+  let source=current?.addressSource;
+  address.oninput=()=>{
+    if(!normalizeAddress(address.value))source=undefined;
+  };
+  locate.onclick=async()=>{
+    locate.disabled=true;
+    const before=address.value;
+    status.textContent='Buscando o endereço da posição atual…';
+    try{
+      const result=await lookupAddress(controller.signal);
+      if(!locate.isConnected||controller.signal.aborted)return;
+      if(address.value!==before){
+        status.textContent='Mantive o endereço que você está digitando.';
+        return;
+      }
+      if(normalizeAddress(before)&&normalizeAddress(before)!==result.address&&
+         !confirm('Substituir o endereço atual por “'+result.address+'”?')){
+        status.textContent='O endereço anterior foi mantido.';
+        return;
+      }
+      address.value=result.address;
+      source='photon';
+      status.textContent='GPS ±'+Math.ceil(result.accuracy)+' m. Confira e complete o endereço antes de salvar.';
+    }catch(e){
+      if(!controller.signal.aborted)status.textContent=e.message+' Você pode digitar o endereço.';
+    }finally{locate.disabled=false}
+  };
   const updateTotal=()=>{
     const list=progress({template:$('model').value,hasMW:$('hasMW').checked,skipped:current?.skipped||[]},[]);
     $('modelTotal').textContent=list.length+' itens · '+numberOf(list.reduce((sum,r)=>sum+(r.skipped?0:r.slots.length),0))+' previstas';
@@ -155,6 +199,9 @@ function editSite(current,thenShoot){
     if(!name)return notify('Informe o nome ou código da obra.');
     const next=current?{...current,name,template:$('model').value}:newSite(name,$('model').value);
     next.hasMW=$('hasMW').checked;
+    next.address=normalizeAddress(address.value);
+    next.addressSource=next.address?source||'manual':undefined;
+    controller.abort();
     if(current?.template!==next.template)next.skipped=[];
     event.submitter?.setAttribute('disabled','');
     try{
@@ -166,7 +213,7 @@ function editSite(current,thenShoot){
         if(current?.template===next.template&&!findRow(thenShoot))notify('A foto de MW ficou fora do roteiro desta obra.');
         else shoot(current?.template===next.template?thenShoot:1,true);
       }
-    }catch(e){fail(e);event.submitter?.removeAttribute('disabled')}
+    }catch(e){controller=new AbortController();fail(e);event.submitter?.removeAttribute('disabled')}
   };
 }
 function shoot(id,bypass=false){
