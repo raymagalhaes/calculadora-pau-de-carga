@@ -56,7 +56,12 @@
       <img id="review" alt="Foto capturada" hidden>
       <div id="camMsg" role="status">Abrindo câmera…</div>
       <div id="metrics"></div>
-      <div id="sub"></div>
+      <div id="cameraLegend">
+        <button type="button" id="cameraAddress" title="Editar endereço da obra">
+          <span id="addressText" aria-live="polite"></span><i data-icon="edit"></i>
+        </button>
+        <div id="sub"></div>
+      </div>
     </div>
     <div class="camBottom">
       <select id="slot" aria-label="Escolher foto do item"></select>
@@ -76,6 +81,22 @@
       </div>
     </div>
   </div>
+</dialog>
+<dialog id="addressEdit" aria-labelledby="addressTitle">
+  <form id="addressForm" class="stack">
+    <div class="spread"><h2 id="addressTitle">Endereço da obra</h2>
+      <button type="button" id="cancelAddress" class="round" aria-label="Fechar endereço"><i data-icon="close"></i></button>
+    </div>
+    <div class="addressField">
+      <label for="addressInput">Confira ou corrija o endereço</label>
+      <textarea id="addressInput" rows="4" maxlength="260" required placeholder="Rua, número, bairro, cidade/UF e CEP"></textarea>
+      <button type="button" class="btn" id="retryAddress">Buscar pelo GPS</button>
+      <small id="addressHint" role="status"></small>
+      <small>A busca usa as coordenadas no Photon. Dados © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.</small>
+    </div>
+    <p class="muted">O endereço será usado em todas as fotos desta obra.</p>
+    <button id="confirmAddress" class="btn primary">Salvar endereço</button>
+  </form>
 </dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

@@ -71,7 +71,7 @@
   object-fit: contain;
   background: #050a11;
 }
-#camera #metrics, #camera #sub, #camera #camMsg {
+#camera #metrics, #camera #cameraLegend, #camera #camMsg {
   position: relative;
   background: rgb(6 15 26 / .88);
   color: white;
@@ -91,22 +91,38 @@
   font-weight: 700;
   text-align: center;
 }
-#camera #sub {
+#camera #cameraLegend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin: auto 8px 8px;
   max-width: min(calc(100% - 16px), 680px);
   max-height: 56%;
   min-height: 0;
   box-sizing: border-box;
-  overflow: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
   scrollbar-color: #ffae73 #1d2b3b;
   scrollbar-width: thin;
-  white-space: pre-wrap;
   border-left: 4px solid #ff842e;
   padding: 8px 10px;
   font-size: clamp(16px, 2.2vw, 19px);
   font-weight: 500;
 }
+#camera #cameraAddress {
+  display: flex;
+  align-items:center;
+  gap:10px;
+  text-align:left;
+  line-height:1.25;
+  font-weight:700;
+  color:#ffbf8f;
+  min-height:40px;
+  flex:0 0 auto;
+}
+#camera #addressText {flex:1; max-height:3.75em; overflow:auto; overflow-wrap:anywhere}
+#camera #cameraAddress svg {width:18px;height:18px}
+#camera #sub {overflow:auto; min-height:0; white-space:pre-wrap; overscroll-behavior: contain}
 #camera #sub::first-line { font-weight: 700 }
 #camera #camMsg {
   position: absolute;
@@ -121,6 +137,9 @@
   overflow: auto;
   font-size: clamp(17px, 2.4vw, 20px);
 }
+#camera #camMsg:not([hidden]) {padding-bottom:85px}
+#camera #camMsg:not([hidden]) ~ #cameraLegend {z-index:3;max-height:84px}
+#camera #camMsg:not([hidden]) ~ #cameraLegend #sub {display:none}
 #camera .camBottom, #camera #confirm { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr) }
 #camera #slot, #camera #note {
   box-sizing: border-box;
@@ -186,7 +205,7 @@
 @media (max-height: 440px) {
   #camera .camTop, #camera .camBottom { padding: 4px 8px; gap: 4px }
   #camera #subject { font-size: 17px }
-  #camera #sub { margin-bottom: 6px; padding: 6px 8px }
+  #camera #cameraLegend { margin-bottom: 6px; padding: 6px 8px }
   #camera #metrics { margin-top: 6px; padding: 5px 8px }
   #camera #confirm, #camera .actions { gap: 4px }
   #camera #slot, #camera #note, #camera .actions .btn { min-height: 44px; height: auto }

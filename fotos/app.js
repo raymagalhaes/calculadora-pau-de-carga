@@ -36,15 +36,26 @@ async function choose(next){
   const list=await listPhotos(next.id);
   photos=list;
   site=next;
+  syncCaptions();
+  try{localStorage.setItem(key,site.id)}catch{}
+  reset();
+  go('checklist');
+}
+function syncCaptions(){
   for(const p of photos){
     p.meta.site=site.name;
     p.meta.address=site.address||'';
     p.meta.addressSource=site.addressSource;
     p.meta.caption=caption(p.meta);
   }
-  try{localStorage.setItem(key,site.id)}catch{}
-  reset();
-  go('checklist');
+}
+function cameraAddressChanged(updated){
+  sites=sites.map(s=>s.id===updated.id?updated:s);
+  if(site.id!==updated.id)return;
+  site.address=updated.address;
+  site.addressSource=updated.addressSource;
+  syncCaptions();
+  render();
 }
 function render(){
   rows=progress(site,photos);
@@ -58,11 +69,9 @@ function render(){
     '<div class="progressLabel"><span><b>'+filled+'</b> de '+total+' fotos previstas</span><b>'+pct+'%</b></div><progress value="'+filled+'" max="'+total+'"></progress></div>'+
     (page==='checklist'?'<button class="btn primary" id="resume">'+(next?icon('camera')+(photos.length?'Continuar':'Fotografar'):icon('share')+'Enviar fotos')+'</button>':'');
   $('edit').onclick=()=>editSite(site);
-  $('addressBar').hidden=!site.address;
-  if(site.address){
-    $('addressBar').textContent=site.address;
-    $('addressBar').onclick=()=>editSite(site);
-  }
+  $('addressBar').hidden=false;
+  $('addressBar').textContent=site.address||'Sem endereço · Definir agora ou buscar pelo GPS na câmera';
+  $('addressBar').onclick=()=>editSite(site);
   if($('resume')) $('resume').onclick=()=>next?shoot(next.id):go('send');
   if(page==='checklist') renderList();
   else if(page==='gallery') renderPhotos();
@@ -139,7 +148,7 @@ function editSite(current,thenShoot){
     '<textarea id="address" rows="3" maxlength="260" placeholder="Rua ou estrada, número, complemento, bairro, cidade/UF e CEP">'+esc(current?.address||'')+'</textarea>'+
     '<button type="button" class="btn" id="locate">Buscar pelo GPS</button>'+
     '<small id="addressStatus" role="status"></small>'+
-    '<small>A busca envia as coordenadas atuais ao Photon. Dados © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.</small>'+
+    '<small>Se o campo estiver vazio, a câmera busca o endereço ao receber o GPS. A busca envia as coordenadas ao Photon. Dados © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.</small>'+
     (locked?'<small>Ao salvar, o endereço vale também para as fotos já tiradas nesta obra.</small>':'')+'</div>'+
     '<label>Roteiro<select id="model" '+(locked?'disabled':'')+'>'+Object.entries(models).map(([v,title])=>'<option value="'+v+'">'+title+'</option>').join('')+'</select></label>'+
     '<label class="toggle"><input id="hasMW" type="checkbox" '+(current?.hasMW===false?'':'checked')+'> Torre com MW</label>'+
@@ -218,7 +227,7 @@ function editSite(current,thenShoot){
 }
 function shoot(id,bypass=false){
   if(!bypass&&site.name==='Minha obra'&&!photos.length)return editSite(site,id);
-  openCamera(site,photos,id,render);
+  openCamera(site,photos,id,render,cameraAddressChanged);
 }
 async function view(p){
   const blob=await getBlob(p.id);

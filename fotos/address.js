@@ -35,12 +35,12 @@ function locate(){
   });
 }
 
-// Uma consulta por iniciativa do usuário, sem enviar fotos, nomes ou notas.
-export async function lookupAddress(signal){
+// Aproveita o GPS da câmera sem solicitar uma segunda posição.
+export async function lookupAddress(signal,position){
   if(navigator.onLine===false)throw new Error('Sem conexão.');
-  const {latitude,longitude,accuracy}=await locate();
+  const {latitude,longitude,accuracy}=position||await locate();
   if(signal.aborted)throw new DOMException('Cancelado','AbortError');
-  const params=new URLSearchParams({lat:latitude.toFixed(5),lon:longitude.toFixed(5),limit:'1',radius:'0.2'});
+  const params=new URLSearchParams({lat:latitude.toFixed(5),lon:longitude.toFixed(5),limit:'4',radius:'0.2'});
   const request=new AbortController();
   const abort=()=>request.abort();
   const timer=setTimeout(abort,10000);
@@ -50,7 +50,8 @@ export async function lookupAddress(signal){
       credentials:'omit',referrerPolicy:'no-referrer',signal:request.signal
     });
     if(!response.ok)throw new Error();
-    const address=formatAddress((await response.json()).features?.[0]);
+    const {features=[]}=await response.json();
+    const address=features.map(formatAddress).find(Boolean);
     if(!address||address.length>260)throw new Error();
     return {address,accuracy};
   } catch {

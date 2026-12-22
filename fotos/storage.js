@@ -67,6 +67,23 @@ export async function putSite(site) {
   await run(['sites'], 'readwrite', store => store('sites').put(site));
 }
 
+// Uma consulta iniciada na câmera pode terminar após uma correção ou troca de obra.
+export async function setSiteAddress(siteId, address, addressSource, onlyIfEmpty=false) {
+  id(siteId);
+  return run(['sites'], 'readwrite', store => {
+    const sites=store('sites');
+    const read=sites.get(siteId);
+    read.onsuccess=()=>{
+      const site=read.result;
+      if (!site || (onlyIfEmpty && site.address)) return;
+      site.address=address;
+      site.addressSource=addressSource;
+      sites.put(site);
+    };
+    return read;
+  });
+}
+
 export async function listPhotos(siteId) {
   id(siteId);
   return run(['photos'], 'readonly', store => store('photos').index('bySite').getAll(siteId));
