@@ -1,5 +1,14 @@
 import {primeItems,primeStages} from './prime.js';
-export const groups = site => site.template==='prime' ? primeStages : stages;
+function activeItems(site) {
+  const list=site.template==='prime' ? primeItems : items;
+  return site.hasMW===false ? list.filter(item=>!item.mw) : list;
+}
+
+export function groups(site) {
+  const list=site.template==='prime' ? primeStages : stages;
+  const visible=new Set(activeItems(site).map(item=>item.stage));
+  return list.filter(([id])=>visible.has(id));
+}
 export const pad = n => String(n).padStart(2, '0');
 export const numberOf = n => n + (n === 1 ? ' foto' : ' fotos');
 export const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -81,17 +90,23 @@ export const items = rows.map(([title, slots = [''], target = null], index) => {
   const stage = stages.filter(([start]) => start <= id).pop()[0];
   const detail = slots === legs ? 'Montantes 01, 02 e 03' : slots === faces ? 'Todas as faces' :
     slots === levels ? 'Níveis 01, 02 e topo' : slots.join(' · ');
-  return { id, stage, title, detail, slots, target, optional: optional.includes(id) };
+  return { id, stage, title, detail, slots, target, mw: id===43 || id===44, optional: optional.includes(id) };
 });
 
 export function progress(site, photos) {
-  return (site.template==='prime' ? primeItems : items).map(item => {
+  return activeItems(site).map(item => {
     const shots = photos.filter(p => p.meta.item === item.id);
     const counts = item.slots.map((_, i) => shots.filter(p => p.slot === i).length);
     const next = counts.indexOf(0);
     const skipped = item.optional && site.skipped.includes(item.id) && !shots.length;
     return { ...item, counts, next, shots, skipped, done: next < 0, filled: counts.filter(Boolean).length };
   });
+}
+
+// A galeria e as duas formas de envio seguem exatamente a ordem da câmera.
+export function orderedPhotos(rows) {
+  return rows.flatMap(row=>[...row.shots].sort((a,b)=>a.slot-b.slot ||
+    (a.meta.capturedAt||'').localeCompare(b.meta.capturedAt||'')));
 }
 
 export function bearing(degrees) {

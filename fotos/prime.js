@@ -2,9 +2,9 @@
 export const primeStages = [];
 export const primeItems = [];
 const group = (name) => primeStages.push([primeItems.length + 1, name]);
-function row(title, count = 2, target = null) {
+function row(title, count = 2, target = null, options = {}) {
   const slots = Array.from({length:count}, (_,i) => 'Foto ' + (i+1) + ' de ' + count);
-  primeItems.push({ id:primeItems.length+1, stage:primeStages.at(-1)[0], title, slots, detail:'', target, optional:false });
+  primeItems.push({ id:primeItems.length+1, stage:primeStages.at(-1)[0], title, slots, detail:'', target, optional:false, ...options });
 }
 const sectors = [1,2,3];
 group('Identificação e montantes');
@@ -38,29 +38,38 @@ row('SPDA · Mastro',4);
 row('SPDA · Fixações',4);
 group('Visadas');
 for(let n=0;n<360;n+=30)row('Visada de '+n+'°',2,n);
-group('Antenas e suportes MW');
+group('Anel de antenas');
 row('Anel dos suportes das antenas',4);
-row('Suporte de antena MW · Detalhe da fixação e pegada superior / inferior',6);
-row('Suporte de antena MW · Vista geral mostrando todo o elemento');
-row('Medição do azimute MW conforme projeto · Mostrar o tubo e o horizonte');
-row('Medição com nível de bolha da MW (tubo)');
-row('Comprimento do tubo e diâmetro do suporte MW com trena',4);
-row('Placas FCI instaladas no suporte MW');
-group('Suportes RF e RRU');
-for(const n of sectors){
-  row('Suporte de antena RF · Detalhe das fixações e pegada · Setor '+n,4);
-  row('Suporte de antena RF · Vista geral de todos os elementos · Setor '+n);
+group('Antenas e suportes MW');
+const mw = (title, count=2, id=primeItems.length+1) => row(title,count,null,{id,mw:true});
+mw('Suporte de antena MW · Detalhe da fixação e pegada superior / inferior',6);
+mw('Suporte de antena MW · Vista geral mostrando todo o elemento');
+mw('Medição do azimute MW conforme projeto · Mostrar o tubo e o horizonte');
+mw('Medição com nível de bolha da MW (tubo)');
+mw('Comprimento do tubo e diâmetro do suporte MW com trena',4);
+mw('Placas FCI instaladas no suporte MW');
+mw('Altura do suporte MW · Da base até o eixo do suporte',2,76);
+
+// O número de cada item identifica as fotos já gravadas e independe da ordem de visita.
+for(const sector of sectors){
+  group('RF · Setor '+sector);
+  const rf=(id,title,count=2)=>row(title+' · Setor '+sector,count,null,{id,sector});
+  rf(51+sector*2,'Suporte de antena RF · Detalhe das fixações e pegada',4);
+  rf(52+sector*2,'Suporte de antena RF · Vista geral de todos os elementos');
+  rf(58+sector,'Azimute do suporte RF');
+  rf(61+sector,'Nível de bolha do tubo RF');
+  rf(64+sector,'FCI no suporte RF');
+  rf(69+sector,'Distância entre tubos RF (suporte duplo 1 m)');
+  rf(77+sector,'Contravisadas dos suportes');
 }
-for(const name of ['Azimute do suporte RF','Nível de bolha do tubo RF','FCI no suporte RF']) for(const n of sectors)row(name+' · Setor '+n);
-row('Comprimento e diâmetro do tubo do suporte RF com trena',4);
-row('Cota do tubo RF abaixo do anel');
-for(const n of sectors)row('Distância entre tubos RF (suporte duplo 1 m) · Setor '+n);
-row('Suporte RRU · Vista geral e fixações por setor',4);
+group('RF e RRU · Geral');
+row('Comprimento e diâmetro do tubo do suporte RF com trena',4,null,{id:68});
+row('Cota do tubo RF abaixo do anel',2,null,{id:69});
+row('Altura do suporte RF · Da base até o eixo do suporte',2,null,{id:75});
+row('Suporte RRU · Vista geral e fixações por setor',4,null,{id:73});
 group('Alturas e vistas gerais');
-row('TGB instaladas ao longo da escada',4);
-for(const t of ['RF','MW'])row('Altura do suporte '+t+' · Da base até o eixo do suporte');
-row('Altura total da torre · Do solo até o topo');
-for(const n of sectors)row('Contravisadas dos suportes · Setor '+n);
+row('TGB instaladas ao longo da escada',4,null,{id:74});
+row('Altura total da torre · Do solo até o topo',2,null,{id:77});
 row('Planta do site · Fotos do topo para baixo mostrando todos os lados do site',8);
 row('Vista geral da estrutura completa a partir do chão (todos os lados)',6);
 group('Esteira horizontal e iluminação');

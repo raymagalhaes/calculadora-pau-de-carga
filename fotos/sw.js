@@ -1,5 +1,5 @@
 const prefix='caw-fotos:'+self.registration.scope;
-const version=prefix+'-1';
+const version=prefix+'-2';
 const files=["./app.js","./camera.css","./camera.js","./export.js","./icon-192.png","./icon-512.png","./icon.svg","./imaging.js","./import.js","./index.html","./manifest.webmanifest","./metadata.js","./prime.js","./roteiro.js","./send.js","./sensors.js","./storage.js","./style.css","./torre.svg","./ui.js","./zip.js"];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(version);

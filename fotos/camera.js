@@ -45,7 +45,7 @@ export function openCamera(site, photos, itemId, onChange) {
 
   function metadata() {
     const meta = {
-      ...(review?.data || liveData()), item:row.id, slot, title:row.title,
+      ...(review?.data || liveData()), item:row.id, slot, title:row.title, sector:row.sector,
       site:site.name, variant:row.slots[slot], note:$('note').value.trim()
     };
     meta.caption = caption(meta);
@@ -79,7 +79,7 @@ export function openCamera(site, photos, itemId, onChange) {
   function select(item, index) {
     row = item;
     slot = index;
-    $('counter').textContent = 'Item ' + pad(row.id) + ' de ' + rows.length;
+    $('counter').textContent = 'Item ' + pad(row.id) + (row.sector ? ' · RF · Setor ' + row.sector : '');
     $('subject').textContent = row.title;
     $('slot').replaceChildren(...row.slots.map((name, i) =>
       new Option((row.counts[i] ? '✓ ' : '') + (name || 'Foto do item'), String(i))));

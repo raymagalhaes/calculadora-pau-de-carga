@@ -80,29 +80,31 @@ function wrap(ctx, text, maxWidth) {
 export async function stamp(blob, caption) {
   const ctx = await frame(blob);
   const { width, height } = ctx.canvas;
-  const margin = Math.min(width, height) * 0.027;
+  const margin = Math.min(width, height) * 0.018;
   const paragraphs = caption.trim().split(/\r?\n/).filter(Boolean);
-  let size = Math.min(width / 31, height / 30);
+  // Mantenha a legenda legível na tela do celular em ambas as orientações.
+  // Só reduza a fonte se as linhas cobrirem mais de 45% da altura da imagem.
+  let size = Math.min(width / 23, height / 22);
   let rows, pad, lineHeight, boxWidth, boxHeight;
   for (;;) {
-    pad = size * 0.68;
-    lineHeight = size * 1.3;
+    pad = size * 0.55;
+    lineHeight = size * 1.24;
     const maxWidth = width - 2 * (margin + pad);
     rows = [];
     boxWidth = 0;
     paragraphs.forEach((text, i) => {
-      ctx.font = (i ? '500 ' : '700 ') + size + 'px Arial, sans-serif';
+      ctx.font = (i ? '500 ' : '700 ') + size + 'px system-ui, Arial, sans-serif';
       for (const line of wrap(ctx, text, maxWidth)) {
         rows.push({ line, font: ctx.font });
         boxWidth = Math.max(boxWidth, ctx.measureText(line).width);
       }
     });
     boxHeight = rows.length * lineHeight + 2 * pad;
-    if (boxHeight <= height * 0.36 || size <= 1) break;
-    size *= 0.92;
+    if (boxHeight <= height * 0.45 || size <= 1) break;
+    size *= Math.min(0.97, Math.sqrt(height * 0.45 / boxHeight));
   }
   const top = height - margin - boxHeight;
-  ctx.fillStyle = 'rgba(11, 19, 30, 0.78)';
+  ctx.fillStyle = 'rgba(6, 15, 26, 0.88)';
   ctx.fillRect(margin, top, boxWidth + 2 * pad, boxHeight);
   ctx.fillStyle = '#ff8129';
   ctx.fillRect(margin, top, size * 0.18, boxHeight);

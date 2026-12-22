@@ -1,5 +1,5 @@
 import { $,icon,notify,fail,download } from './ui.js';
-import { progress,groups,clean,pad,esc,caption,numberOf } from './roteiro.js';
+import { progress,groups,clean,pad,esc,caption,numberOf,orderedPhotos } from './roteiro.js';
 import { listSites, putSite, listPhotos, getBlob, deletePhoto, deleteSite } from './storage.js';
 import { openCamera } from './camera.js';
 import { sendPanel } from './send.js';
@@ -8,14 +8,17 @@ import { photoName } from './export.js';
 import { stamp } from './imaging.js';
 
 const pages = [['checklist','Roteiro','list'],['gallery','Fotos','image'],['send','Enviar','share']];
-const models = {prime:'CAW Prime · 87 itens',classic:'Lista original · 55 itens'};
+const models = {prime:'CAW Prime',classic:'Lista original'};
+const modelLabel = s=>models[s.template]+' · '+progress(s,[]).length+' itens';
 const key = 'fotos-caw:'+new URL('.',import.meta.url).pathname;
 const sheet = $('sheet');
 let sites=[], site, photos=[], rows=[], page='checklist', stage=0, preview;
-const newSite = (name='Minha obra',template='prime')=>({id:crypto.randomUUID(),name,template,skipped:[]});
+const newSite = (name='Minha obra',template='prime')=>({id:crypto.randomUUID(),name,template,hasMW:true,skipped:[]});
 const pending = row=>!row.done && !row.skipped;
-const ordered = ()=>[...photos].sort((a,b)=>a.meta.item-b.meta.item || a.slot-b.slot ||
-    (a.meta.capturedAt||'').localeCompare(b.meta.capturedAt||''));
+function hiddenNotice(){
+  const hidden=photos.length-rows.reduce((n,r)=>n+r.shots.length,0);
+  return hidden?'<p class="notice">'+numberOf(hidden)+' de MW fora do relatório. Marque “Torre com MW” no roteiro para incluir de novo.</p>':'';
+}
 const shot = p=>'<button class="thumb" data-view="'+p.id+'" aria-label="Abrir '+esc(p.meta.title)+'"><img loading="lazy" src="'+p.thumb+'" alt=""></button>';
 const findRow = id=>rows.find(r=>r.id===id);
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
@@ -47,7 +50,7 @@ function render(){
   const total=rows.reduce((n,r)=>n+(r.skipped?0:r.slots.length),0);
   const filled=rows.reduce((n,r)=>n+r.filled,0);
   const pct=filled===total?100:Math.floor(filled*100/total);
-  const next=rows.find(pending);
+  const next=rows.find(r=>(!stage||stage===r.stage)&&pending(r))||rows.find(pending);
   $('hero').innerHTML='<div class="heroInfo"><div class="overline">Relatório de torre</div><h1><button id="edit" title="Editar obra"><span>'+esc(site.name)+'</span>'+icon('edit')+'</button></h1>'+
     '<div class="progressLabel"><span><b>'+filled+'</b> de '+total+' fotos previstas</span><b>'+pct+'%</b></div><progress value="'+filled+'" max="'+total+'"></progress></div>'+
     (page==='checklist'?'<button class="btn primary" id="resume">'+(next?icon('camera')+(photos.length?'Continuar':'Fotografar'):icon('share')+'Enviar fotos')+'</button>':'');
@@ -56,27 +59,31 @@ function render(){
   if(page==='checklist') renderList();
   else if(page==='gallery') renderPhotos();
   else{
-    $('send').innerHTML='<h2>Enviar pelo WhatsApp</h2><section id="options"></section>';
-    sendPanel($('options'),site,ordered(),rows,notify);
+    $('send').innerHTML='<h2>Enviar pelo WhatsApp</h2>'+hiddenNotice()+'<section id="options"></section>';
+    sendPanel($('options'),site,orderedPhotos(rows),rows,notify);
   }
   if(page!=='send') $('send').replaceChildren();
   $('foot').textContent='Fotos salvas só neste navegador. Exporte uma cópia antes de limpar os dados do site.';
 }
 function renderList(){
   const sections=[[0,'Todas as etapas'],...groups(site)];
+  $('mw').checked=site.hasMW!==false;
+  $('itemCount').textContent=modelLabel(site);
   $('stage').innerHTML=sections.map(([id,title])=>'<option value="'+id+'">'+title+'</option>').join('');
   $('stage').value=stage;
   $('stages').innerHTML='<h3>Etapas</h3>'+sections.map(([id,title])=>{
     const part=rows.filter(r=>!id||r.stage===id);
     return '<button data-stage="'+id+'" class="'+(id===stage?'selected':'')+'">'+title+'<small>'+part.filter(r=>!pending(r)).length+'/'+part.length+'</small></button>';
-  }).join('')+'<div class="hint">'+models[site.template]+'</div>';
+  }).join('');
   const q=clean($('query').value.trim()), status=$('status').value;
   const filtered=rows.filter(r=>(!stage||r.stage===stage)&&(!status||pending(r)===(status==='open'))&&
-    clean(pad(r.id)+' '+r.title+' '+r.detail).includes(q));
+    clean(pad(r.id)+' '+r.title+' '+r.detail+(r.sector?' RF Setor '+r.sector:'')).includes(q));
   $('rows').innerHTML=sections.slice(1).map(([id,title])=>{
     const part=filtered.filter(r=>r.stage===id);
     if(!part.length)return '';
-    return '<section class="group"><h2>'+title+'</h2><div class="rows">'+part.map(r=>
+    const sectorRows=rows.filter(r=>r.stage===id&&r.sector);
+    const stats=sectorRows.length?'<span>'+sectorRows.reduce((n,r)=>n+r.filled,0)+'/'+sectorRows.reduce((n,r)=>n+r.slots.length,0)+' fotos</span>':'';
+    return '<section class="group"><h2>'+title+stats+'</h2><div class="rows">'+part.map(r=>
       '<article class="row '+(r.skipped?'skipped':'')+'"><div class="entry">'+
        '<button data-shoot="'+r.id+'" class="subject"><span class="num '+(r.done?'done':'')+'">'+(r.done?icon('check'):pad(r.id))+'</span>'+
        '<span>'+esc(r.title)+(r.detail?'<small>'+esc(r.detail)+'</small>':'')+'</span></button>'+
@@ -86,11 +93,15 @@ function renderList(){
        (r.optional&&!r.shots.length?'<button class="skip" data-skip="'+r.id+'">'+(r.skipped?'Incluir no relatório':'Não se aplica ao projeto')+'</button>':'')+
       '</article>').join('')+'</div></section>';
   }).join('')||'<div class="panel stack empty">Nenhum item com esses filtros.<button class="btn" id="clear">Limpar filtros</button></div>';
-  if($('clear'))$('clear').onclick=()=>{reset();renderList()};
+  if($('clear'))$('clear').onclick=()=>{reset();render()};
 }
 function renderPhotos(){
-  $('gallery').innerHTML='<div class="spread"><h2>Fotos da obra</h2><span class="tag">'+numberOf(photos.length)+'</span></div>'+
-    (photos.length?rows.filter(r=>r.shots.length).map(r=>'<section class="group"><h3>'+pad(r.id)+' · '+esc(r.title)+'</h3>'+
+  const visible=orderedPhotos(rows);
+  $('gallery').innerHTML='<div class="spread"><h2>Fotos da obra</h2><span class="tag">'+numberOf(visible.length)+'</span></div>'+hiddenNotice()+
+    (visible.length?rows.filter(r=>r.shots.length).map((r,i,all)=>
+      (r.sector&&r.sector!==all[i-1]?.sector?'<h2 class="sector">RF · Setor '+r.sector+'</h2>':'')+
+      (!r.sector&&all[i-1]?.sector?'<h2 class="sector">Demais fotos</h2>':'')+
+      '<section class="group"><h3>'+pad(r.id)+' · '+esc(r.title)+'</h3>'+
       '<div class="tiles">'+[...r.shots].sort((a,b)=>a.slot-b.slot).map(p=>'<div>'+shot(p)+'<small>'+esc(p.meta.variant||'Foto')+'</small></div>').join('')+
       '<button class="add" aria-label="Adicionar foto" data-shoot="'+r.id+'">'+icon('plus')+'</button></div></section>').join(''):
       '<div class="panel empty stack">As fotos que você salvar vão aparecer aqui.<button class="btn primary" data-page="checklist">Abrir roteiro</button></div>');
@@ -108,7 +119,7 @@ sheet.onclose=()=>{
   sheet.replaceChildren();
 };
 function siteList(){
-  modal('Obras neste aparelho','<div class="stack">'+sites.map(s=>'<button class="btn site" data-site="'+s.id+'"><span>'+esc(s.name)+'<small>'+models[s.template]+'</small></span>'+icon(site.id===s.id?'check':'next')+'</button>').join('')+
+  modal('Obras neste aparelho','<div class="stack">'+sites.map(s=>'<button class="btn site" data-site="'+s.id+'"><span>'+esc(s.name)+'<small>'+modelLabel(s)+(s.hasMW===false?' · Sem MW':'')+'</small></span>'+icon(site.id===s.id?'check':'next')+'</button>').join('')+
     '<button class="btn primary" id="new">'+icon('plus')+'Nova obra</button><button class="btn" id="rename">Editar obra atual</button></div>');
   $('new').onclick=()=>editSite(null);
   $('rename').onclick=()=>editSite(site);
@@ -117,10 +128,18 @@ function editSite(current,thenShoot){
   const locked=current&&photos.length>0;
   modal(current?'Dados da obra':'Nova obra','<form id="form" class="stack"><label>Nome ou código da obra<input id="name" maxlength="72" required placeholder="Digite o nome da obra" value="'+esc(current?.name==='Minha obra'?'':current?.name||'')+'"></label>'+
     '<label>Roteiro<select id="model" '+(locked?'disabled':'')+'>'+Object.entries(models).map(([v,title])=>'<option value="'+v+'">'+title+'</option>').join('')+'</select></label>'+
-    '<p class="muted">'+(locked?'Crie uma nova obra para usar o outro roteiro.':'O modelo CAW Prime segue a gravação do app. A lista original segue os 55 itens escritos.')+'</p>'+
+    '<label class="toggle"><input id="hasMW" type="checkbox" '+(current?.hasMW===false?'':'checked')+'> Torre com MW</label>'+
+    '<strong id="modelTotal" aria-live="polite"></strong>'+
+    '<p class="muted">'+(locked?'Desmarcar MW retira essas fotos do envio e mantém os arquivos no aparelho.':'O CAW Prime organiza o RF por setor. A lista original segue os 55 itens escritos.')+'</p>'+
     '<button class="btn primary">'+(thenShoot?'Salvar e fotografar':'Salvar obra')+'</button>'+
     (current&&sites.length>1?'<button type="button" class="danger" id="removeSite">Excluir esta obra</button>':'')+'</form>');
   $('model').value=current?.template||'prime';
+  const updateTotal=()=>{
+    const list=progress({template:$('model').value,hasMW:$('hasMW').checked,skipped:current?.skipped||[]},[]);
+    $('modelTotal').textContent=list.length+' itens · '+numberOf(list.reduce((sum,r)=>sum+(r.skipped?0:r.slots.length),0))+' previstas';
+  };
+  $('model').onchange=$('hasMW').onchange=updateTotal;
+  updateTotal();
   if($('removeSite'))$('removeSite').onclick=async()=>{
     if(!confirm('Excluir a obra '+current.name+' e todas as '+numberOf(photos.length)+' deste aparelho? Não será possível recuperar.'))return;
     try{
@@ -135,6 +154,7 @@ function editSite(current,thenShoot){
     const name=$('name').value.trim();
     if(!name)return notify('Informe o nome ou código da obra.');
     const next=current?{...current,name,template:$('model').value}:newSite(name,$('model').value);
+    next.hasMW=$('hasMW').checked;
     if(current?.template!==next.template)next.skipped=[];
     event.submitter?.setAttribute('disabled','');
     try{
@@ -142,7 +162,10 @@ function editSite(current,thenShoot){
       sites=await listSites();
       await choose(next);
       sheet.close();
-      if(thenShoot)shoot(current?.template===next.template?thenShoot:1,true);
+      if(thenShoot){
+        if(current?.template===next.template&&!findRow(thenShoot))notify('A foto de MW ficou fora do roteiro desta obra.');
+        else shoot(current?.template===next.template?thenShoot:1,true);
+      }
     }catch(e){fail(e);event.submitter?.removeAttribute('disabled')}
   };
 }
@@ -183,7 +206,22 @@ async function view(p){
   update();
 }
 $('query').oninput=$('status').onchange=renderList;
-$('stage').onchange=()=>{stage=Number($('stage').value);renderList()};
+$('stage').onchange=()=>{stage=Number($('stage').value);render()};
+$('mw').onchange=async event=>{
+  const input=event.currentTarget;
+  const next={...site,hasMW:input.checked};
+  input.disabled=true;
+  try{
+    await putSite(next);
+    sites=sites.map(s=>s.id===next.id?next:s);
+    if(site.id!==next.id)return;
+    site=next;
+    if(stage&&!groups(site).some(([id])=>id===stage))stage=0;
+    render();
+    if(!site.hasMW&&hiddenNotice())notify('Fotos de MW mantidas no aparelho e retiradas do envio.');
+  }catch(e){input.checked=site.hasMW!==false;fail(e)}
+  finally{input.disabled=false}
+};
 $('sites').onclick=()=>{if(site)siteList()};
 document.addEventListener('click',async event=>{
   const b=event.target.closest('button');
@@ -194,7 +232,7 @@ document.addEventListener('click',async event=>{
     if(d.shoot)shoot(+d.shoot);
     if(d.stage){
       stage=+d.stage;
-      renderList();
+      render();
       window.scrollTo(0,0);
     }
     if(d.skip){
