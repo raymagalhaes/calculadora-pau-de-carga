@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="./camera.css">
 <link rel="stylesheet" href="./team.css">
 <link rel="stylesheet" href="./directory.css">
+<link rel="stylesheet" href="./photo-editor.css">
 <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -48,6 +49,7 @@
   <section id="send" hidden></section>
   <p id="foot" class="muted">Abrindo as obras…</p>
 </main>
+<input type="file" id="chooseImage" accept="image/*" hidden>
 <dialog id="sheet"></dialog>
 <dialog id="camera" aria-label="Fotografar item">
   <div id="camBody">
@@ -76,7 +78,7 @@
       </div>
       <input id="note" hidden placeholder="Observação (opcional)" maxlength="160" aria-label="Observação">
       <div id="live">
-        <button id="import"><i data-icon="image"></i>Importar</button>
+        <button id="import" aria-label="Escolher do arquivo"><i data-icon="image"></i>Arquivo</button>
         <input type="file" id="file" accept="image/*" hidden>
         <button id="shoot" disabled aria-label="Tirar e salvar foto"></button>
         <button id="advance"><i data-icon="next"></i>Próximo</button>

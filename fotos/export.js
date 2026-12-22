@@ -1,6 +1,6 @@
 import { tagJPEG, sidecar } from './metadata.js';
 import { makeZip } from './zip.js';
-import { clean, esc, numberOf } from './roteiro.js';
+import { clean, esc, numberOf, originLabel } from './roteiro.js';
 
 const number = n => String(n).padStart(3, '0');
 const slug = (value, limit) => clean(String(value || '')).replace(/[^a-z0-9]+/g, '-')
@@ -129,7 +129,7 @@ function photoCard({ meta, jpg, xmp, txt }, i, total) {
   const variant = meta.variant ? ' · ' + esc(meta.variant) : '';
   return `<figure>
     <h2><strong>${esc(number(meta.item))}</strong> ${title}</h2>
-    <p>Registro ${i + 1} de ${total}${variant}</p>
+    <p>Registro ${i + 1} de ${total}${variant}${originLabel(meta) ? ' · '+originLabel(meta) : ''}</p>
     <div class="media">
       <img src="${esc(jpg)}" decoding="async" alt="${title}${variant}">
       <div class="caption">${esc(meta.caption)}</div>

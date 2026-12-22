@@ -1,6 +1,6 @@
 const prefix='caw-fotos:'+self.registration.scope;
-const version=prefix+'-8';
-const files=["./address.js","./app.js","./camera.css","./camera.js","./directory.js","./directory-ui.js","./directory.css","./export.js","./icon-192.png","./icon-512.png","./icon.svg","./imaging.js","./import.js","./index.html","./manifest.webmanifest","./metadata.js","./prime.js","./roteiro.js","./send.js","./sensors.js","./storage.js","./style.css","./team-sync.js","./team-ui.js","./team.css","./torre.svg","./ui.js","./zip.js"];
+const version=prefix+'-9';
+const files=["./address.js","./app.js","./camera.css","./camera.js","./directory.js","./directory-ui.js","./directory.css","./export.js","./file-photo.js","./photo-editor.js","./photo-editor.css","./icon-192.png","./icon-512.png","./icon.svg","./imaging.js","./import.js","./index.html","./manifest.webmanifest","./metadata.js","./prime.js","./roteiro.js","./send.js","./sensors.js","./storage.js","./style.css","./team-sync.js","./team-ui.js","./team.css","./torre.svg","./ui.js","./zip.js"];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(version);
   await cache.addAll(files.map(path=>new Request(path,{cache:'reload'})));

@@ -108,7 +108,7 @@ function initialTeam(team) {
 
 function photoData(photo, siteId) {
   // A autorização de uma obra nunca faz parte das fotos nem dos metadados.
-  const { team, admin, room, ...meta } = photo.meta;
+  const { team, admin, room, editor, editKey, ...meta } = photo.meta;
   return { id: photo.id, slot: photo.slot, thumb: photo.thumb, meta, siteId };
 }
 
@@ -191,8 +191,35 @@ export async function putPhoto(photo, blob) {
         store('sites').put(current);
       }
     });
-    store('photos').add(photoData(photo, site));
+    const entry = photoData(photo, site);
+    if (photo.editKey && entry.meta.source === 'gallery') entry.editKey = photo.editKey;
+    store('photos').add(entry);
     store('images').add(blob, key);
+  });
+}
+
+export async function editPhotoData(siteId, photoId, meta) {
+  return run(['sites', 'photos'], 'readwrite', (store, abort) => {
+    const output = {};
+    read(store('sites').get(siteId), abort, site => {
+      read(store('photos').get(photoId), abort, photo => {
+        if (!site || photo?.siteId !== siteId) throw new Error('Foto indisponível nesta obra.');
+        if (photo.meta.source !== 'gallery' || (site.team && !site.team.admin && !photo.editKey))
+          throw new Error('Somente quem importou a foto ou criou a obra pode editar os dados.');
+        if (photo.meta.editId !== meta.editId)
+          throw new Error('Outra pessoa editou esta foto. Feche e abra a foto para conferir os dados novos.');
+        const editId = crypto.randomUUID();
+        photo.meta = {...meta, source:'gallery', editId};
+        photo.slot = meta.slot;
+        store('photos').put(photo);
+        if (site.team) {
+          (site.team.edits ??= {})[photoId] = editId;
+          store('sites').put(site);
+        }
+        output.result = photo;
+      });
+    });
+    return output;
   });
 }
 
@@ -256,6 +283,7 @@ export async function queueDelete(siteId, photoId) {
     const removed = site.team.removed ??= [];
     if (removed.includes(photoId)) return site;
     removed.push(photoId);
+    delete site.team.edits?.[photoId];
     if (site.team.uploads) site.team.uploads = site.team.uploads.filter(key => key !== photoId);
     read(store('photos').get(photoId), abort, photo => {
       if (photo?.siteId !== siteId) throw new Error('Foto não encontrada nesta obra.');
@@ -314,6 +342,9 @@ export async function applyRemote(siteId, room, changes) {
     for (const [key, event] of last) {
       if (event.deleted) removed.delete(key);
       else if (removed.has(key)) continue;
+      const pending = team.edits?.[key];
+      if (pending && (event.deleted || pending === event.photo?.meta?.editId || event.photo?.applied?.includes(pending)))
+        delete team.edits[key];
       read(photos.get(key), abort, local => {
         if (local && local.siteId !== siteId) throw new Error('Identificador de foto já usado por outra obra.');
         if (event.deleted) {
@@ -321,7 +352,13 @@ export async function applyRemote(siteId, room, changes) {
           store('images').delete(key);
         } else {
           if (event.photo?.id !== key) throw new Error('Foto da equipe com identificador inválido.');
+          // A resposta de um envio anterior pode chegar após outra correção local.
+          if (local && team.edits?.[key]) {
+            photos.put({...local, remote:true});
+            return;
+          }
           const next = photoData(event.photo, siteId);
+          if (local?.editKey && next.meta.source === 'gallery') next.editKey = local.editKey;
           if (local?.thumb) next.thumb = local.thumb;
           next.remote = true;
           photos.put(next);

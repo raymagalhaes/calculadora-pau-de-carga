@@ -55,7 +55,7 @@ export function directory({create,join,choose}){
       if(!site.team&&!site.publishPending&&site.name==='Minha obra'&&!site.address&&
          !photos.length&&site.template==='prime'&&site.hasMW&&!site.skipped.length)continue;
       const pending=!!(site.publishPending||site.team&&(site.team.dirty||
-        site.team.removed?.length||photos.some(p=>!p.remote)));
+        site.team.removed?.length||Object.keys(site.team.edits||{}).length||photos.some(p=>!p.remote)));
       const kind=site.publishPending?'waiting':site.team?.listed?'team':site.team?'shared':'local';
       entries.push({...site,...summary(site,photos,photos.length),key,kind,pending});
       map.set(key,site);

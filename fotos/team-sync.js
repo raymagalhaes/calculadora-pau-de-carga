@@ -129,8 +129,15 @@ async function exchange(siteId,progress){
     const {slot,thumb,meta}=photo;
     progress('Enviando foto '+(i+1)+' de '+waiting.length+'…');
     const blob=await getBlob(id);
-    await request('upload',{room,photo:{id,slot,thumb,meta}},blob);
+    await request('upload',{room,editor:photo.editKey,photo:{id,slot,thumb,meta}},blob);
     if((i+1)%5===0||i===waiting.length-1)await pull();
+  }
+  for(const id of Object.keys(site.team.edits||{})){
+    const photo=await getPhoto(id);
+    if(!photo?.remote||photo.siteId!==siteId||photo.meta.source!=='gallery')continue;
+    progress('Atualizando dados da foto…');
+    await request('edit',{room,admin,editor:photo.editKey,id,slot:photo.slot,meta:photo.meta});
+    await pull();
   }
   return {site,changed};
 }

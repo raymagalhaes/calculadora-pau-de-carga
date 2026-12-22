@@ -7,13 +7,15 @@ const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&
 
 function values(meta) {
   const minutes = Number.isInteger(meta.offsetMinutes) ? meta.offsetMinutes : 0;
-  const instant = Date.parse(meta.capturedAt);
+  // Os valores digitados são anotações CAW, separadas das leituras EXIF.
+  const manual = new Set(meta.source === 'gallery' ? meta.manualFields : []);
+  const instant = manual.has('date') ? NaN : Date.parse(meta.capturedAt);
   const local = Number.isFinite(instant) ? new Date(instant + minutes * 60000).toISOString().slice(0, 23) : null;
   const offset = (minutes < 0 ? '-' : '+') + pad(Math.floor(Math.abs(minutes) / 60)) + ':' + pad(Math.abs(minutes) % 60);
   const { gps, heading } = meta;
-  const pos = Number.isFinite(gps?.latitude) && Math.abs(gps.latitude) <= 90 &&
+  const pos = !manual.has('gps') && Number.isFinite(gps?.latitude) && Math.abs(gps.latitude) <= 90 &&
     Number.isFinite(gps.longitude) && Math.abs(gps.longitude) <= 180 ? gps : null;
-  const bearing = Number.isFinite(heading?.degrees) && ['M', 'T'].includes(heading.reference)
+  const bearing = !manual.has('heading') && Number.isFinite(heading?.degrees) && ['M', 'T'].includes(heading.reference)
     ? (Math.round(heading.degrees * 10000) % 3600000 + 3600000) % 3600000 : null;
   return { local, offset, pos, bearing };
 }

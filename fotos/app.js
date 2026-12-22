@@ -1,5 +1,6 @@
 import { $,icon,notify,fail,download } from './ui.js';
-import { percent,progress,groups,clean,pad,esc,caption,numberOf,orderedPhotos } from './roteiro.js';
+import { percent,progress,groups,clean,pad,esc,originLabel,numberOf,orderedPhotos } from './roteiro.js';
+import { applyCaption,importFile,editFile } from './file-photo.js';
 import { listSites, putSite, listPhotos, deletePhoto, deleteSite, queueDelete, queuePublication } from './storage.js';
 import { createTeam, joinTeam, refreshTeam, teamLink, fetchImage } from './team-sync.js';
 import { directory } from './directory.js';
@@ -31,7 +32,7 @@ function drawTeam(){
   $('publish').hidden=!!(guest(site)||site.team?.listed||site.publishPending);
   $('publish').disabled=!!stateFor(site.id).busy;
   const pending=site.team?photos.filter(p=>!p.remote).length+
-    Number(!!site.team.dirty)+(site.team.removed?.length||0):0;
+    Number(!!site.team.dirty)+(site.team.removed?.length||0)+Object.keys(site.team.edits||{}).length:0;
   renderTeam(site,photos,{...stateFor(site.id),pending,link:teamLink(site)},{
     create:()=>connect(),join:link=>connect(link),sync:()=>synchronize(site)
   });
@@ -132,7 +133,7 @@ async function synchronize(current,again=false){
 }
 function needsSync(s){
   const t=s.team;
-  return s.publishPending||t&&(t.dirty||t.removed?.length||!t.uploads||t.uploads.length);
+  return s.publishPending||t&&(t.dirty||t.removed?.length||Object.keys(t.edits||{}).length||!t.uploads||t.uploads.length);
 }
 async function resumeSync(){
   if(document.hidden)return;
@@ -202,13 +203,32 @@ async function choose(next,record=true){
   synchronize(site,true);
 }
 function syncCaptions(){
-  for(const p of photos){
-    p.meta.site=site.name;
-    p.meta.address=site.address||'';
-    p.meta.addressSource=site.addressSource;
-    p.meta.caption=caption(p.meta);
-  }
+  for(const p of photos)applyCaption(p.meta,site);
 }
+async function fileAction(action,params){
+  if(!site||$('photoEditor')||$('camera').open)return;
+  const original=site, turn=navigation;
+  const active=()=>turn===navigation&&site?.id===original.id&&!$('camera').open&&!sheet.open;
+  try{
+    const saved=await action({site:original,photos,active,...params});
+    if(!saved)return;
+    const list=await listPhotos(original.id);
+    if(site?.id===original.id){
+      photos=list;
+      syncCaptions();
+      render();
+      notify(action===editFile?'Dados da foto atualizados.':'Foto importada.');
+    }
+    synchronize(original,true);
+  }catch(e){fail(e)}
+}
+$('chooseImage').onchange=event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!site||!file)return;
+  const row=rows.find(r=>(!stage||stage===r.stage)&&pending(r))||rows.find(pending)||rows[0];
+  fileAction(importFile,{file,row,slot:Math.max(0,row.next)});
+};
 function cameraAddressChanged(updated){
   sites=sites.map(s=>s.id===updated.id?updated:s);
   synchronize(updated,true);
@@ -231,7 +251,10 @@ function render(){
   const next=rows.find(r=>(!stage||stage===r.stage)&&pending(r))||rows.find(pending);
   $('hero').innerHTML='<div class="heroInfo"><div class="overline">Relatório de torre</div><h1><button id="edit" title="Editar obra"><span>'+esc(site.name)+'</span>'+icon('edit')+'</button></h1>'+
     '<div class="progressLabel"><span><b>'+filled+'</b> de '+total+' fotos previstas</span><b>'+pct+'%</b></div><progress value="'+filled+'" max="'+total+'"></progress></div>'+
-    (page==='checklist'?'<button class="btn primary" id="resume">'+(next?icon('camera')+(photos.length?'Continuar':'Fotografar'):icon('share')+'Enviar fotos')+'</button>':'');
+    (page==='send'?'':'<div class="photoActions">'+
+      (page==='checklist'?'<button class="btn primary" id="resume">'+(next?icon('camera')+(photos.length?'Continuar':'Fotografar'):icon('share')+'Enviar fotos')+'</button>':'')+
+      '<button class="btn" id="pickFile">'+icon('folder')+'Escolher arquivo</button></div>');
+  if($('pickFile'))$('pickFile').onclick=()=>$('chooseImage').click();
   $('edit').onclick=()=>editSite(site);
   $('edit').disabled=guest(site);
   if(guest(site)){
@@ -293,7 +316,8 @@ function renderPhotos(){
       (r.sector&&r.sector!==all[i-1]?.sector?'<h2 class="sector">RF · Setor '+r.sector+'</h2>':'')+
       (!r.sector&&all[i-1]?.sector?'<h2 class="sector">Demais fotos</h2>':'')+
       '<section class="group"><h3>'+pad(r.id)+' · '+esc(r.title)+'</h3>'+
-      '<div class="tiles">'+[...r.shots].sort((a,b)=>a.slot-b.slot).map(p=>'<div>'+shot(p)+'<small>'+esc(p.meta.variant||'Foto')+'</small></div>').join('')+
+      '<div class="tiles">'+[...r.shots].sort((a,b)=>a.slot-b.slot).map(p=>'<div>'+shot(p)+'<small>'+esc(p.meta.variant||'Foto')+'</small>'+
+        (originLabel(p.meta)?'<small>'+originLabel(p.meta)+'</small>':'')+'</div>').join('')+
       '<button class="add" aria-label="Adicionar foto" data-shoot="'+r.id+'">'+icon('plus')+'</button></div></section>').join(''):
       '<div class="panel empty stack">As fotos que você salvar vão aparecer aqui.<button class="btn primary" data-page="checklist">Abrir roteiro</button></div>');
 }
@@ -304,6 +328,7 @@ function modal(title,body){
   if(!sheet.open)sheet.showModal();
 }
 sheet.onclose=()=>{
+  if(sheet.open)return;
   if(preview)URL.revokeObjectURL(preview);
   preview=null;
   if ($('toast').parentElement===sheet) document.body.append($('toast'));
@@ -318,7 +343,7 @@ function editSite(current,thenShoot){
     '<button type="button" class="btn" id="locate">Buscar pelo GPS</button>'+
     '<small id="addressStatus" role="status"></small>'+
     '<small>Se o campo estiver vazio, a câmera busca o endereço ao receber o GPS. A busca envia as coordenadas ao Photon. Dados © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.</small>'+
-    (locked?'<small>Ao salvar, o endereço vale também para as fotos já tiradas nesta obra.</small>':'')+'</div>'+
+    (locked?'<small>O endereço também vale para fotos já salvas, exceto as que têm endereço personalizado.</small>':'')+'</div>'+
     '<label>Roteiro<select id="model" '+(locked?'disabled':'')+'>'+Object.entries(models).map(([v,title])=>'<option value="'+v+'">'+title+'</option>').join('')+'</select></label>'+
     '<label class="toggle"><input id="hasMW" type="checkbox" '+(current?.hasMW===false?'':'checked')+'> Torre com MW</label>'+
     '<strong id="modelTotal" aria-live="polite"></strong>'+
@@ -404,9 +429,15 @@ async function view(p){
   const blob=await fetchImage(p.id);
   if(site?.id!==p.siteId||!photos.some(v=>v.id===p.id)||sheet.open||$('camera').open)return;
   preview=URL.createObjectURL(blob);
+  const canEdit=p.meta.source==='gallery'&&(!guest(site)||p.editKey);
   modal('Foto '+pad(p.meta.item)+' · '+(p.meta.variant||'Detalhes'),'<div class="stack"><div class="viewer"><img src="'+preview+'" alt="Foto da obra"><div class="caption">'+esc(p.meta.caption)+'</div></div>'+
+    (canEdit?'<button class="btn" id="editPhoto">'+icon('edit')+'Editar informações</button>':'')+
     '<label class="toggle"><input id="showSub" type="checkbox" checked> Mostrar legenda na cópia</label><div class="actions"><button id="get" class="btn">Baixar JPG</button><button id="sharePhoto" class="btn primary">'+icon('share')+'Compartilhar</button></div>'+
     '<button id="remove" class="danger">Excluir foto</button></div>');
+  if(canEdit)$('editPhoto').onclick=()=>{
+    sheet.close();
+    fileAction(editFile,{photo:p,blob});
+  };
   const update=async()=>{
     const visible=$('showSub').checked;
     const button=$('sharePhoto'), get=$('get');
@@ -415,7 +446,7 @@ async function view(p){
     try{
       const jpg=await tagJPEG(visible?await stamp(blob,p.meta.caption):blob,p.meta);
       const file=new File([jpg],photoName(p.meta,p.id)+'.jpg',{type:'image/jpeg'});
-      if(!$('showSub')||visible!==$('showSub').checked)return;
+      if(!button.isConnected||!$('showSub')||visible!==$('showSub').checked)return;
       get.onclick=()=>download(file);
       button.hidden=!navigator.canShare?.({files:[file]});
       button.onclick=()=>navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')notify('Baixe o JPG e anexe ao WhatsApp.')});
@@ -489,6 +520,7 @@ async function init(){
   showDirectory();
   window.addEventListener('hashchange',invitation);
   window.addEventListener('popstate',async event=>{
+    $('photoEditor')?.close();
     if(location.hash.startsWith('#obra='))return;
     if($('camera').open)$('exit').click();
     try{
@@ -499,6 +531,7 @@ async function init(){
     }catch(e){showDirectory();fail(e)}
   });
   $('camera').addEventListener('close',()=>{
+    if($('camera').open)return;
     if(location.hash.startsWith('#obra='))invitation();
     else if(site)reconcile(site.id).catch(fail);
   });

@@ -1,5 +1,12 @@
 // Limite de memória por foto. O canvas novo também elimina metadados antigos.
-function draw(source, width, height, maxSide = 8192) {
+function draw(source, width, height, maxSide = 8192, crop) {
+  let x=0, y=0;
+  if(crop){
+    x=Math.round(crop.x*width);
+    y=Math.round(crop.y*height);
+    width=Math.max(1,Math.round((crop.x+crop.width)*width)-x);
+    height=Math.max(1,Math.round((crop.y+crop.height)*height)-y);
+  }
   const ratio = Math.min(1, Math.sqrt(16_000_000 / (width * height)), maxSide / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.floor(width * ratio));
@@ -7,11 +14,11 @@ function draw(source, width, height, maxSide = 8192) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Sem memória para preparar a foto. Tente uma imagem menor.');
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(source, x, y, width, height, 0, 0, canvas.width, canvas.height);
   return ctx;
 }
 
-async function frame(source) {
+async function frame(source,crop) {
   if (source instanceof HTMLVideoElement) {
     if (source.readyState < 2 || !source.videoWidth || !source.videoHeight) {
       throw new Error('Aguarde a imagem da câmera e tente novamente.');
@@ -25,7 +32,7 @@ async function frame(source) {
     photo.src = url;
     // A decodificação nativa já aplica a orientação EXIF da galeria.
     await photo.decode();
-    return draw(photo, photo.naturalWidth, photo.naturalHeight);
+    return draw(photo, photo.naturalWidth, photo.naturalHeight, 8192, crop);
   } catch {
     throw new Error('Não foi possível abrir a foto. Tente um JPEG ou PNG menor.');
   } finally {
@@ -43,8 +50,8 @@ async function jpeg(canvas) {
   }
 }
 
-export async function capture(source) {
-  const { canvas } = await frame(source);
+export async function capture(source,crop) {
+  const { canvas } = await frame(source,crop);
   const small = draw(canvas, canvas.width, canvas.height, 192);
   const thumb = small.canvas.toDataURL('image/jpeg', 0.8);
   return { blob: await jpeg(canvas), thumb };

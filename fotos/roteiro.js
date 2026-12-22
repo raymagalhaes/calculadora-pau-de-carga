@@ -124,10 +124,15 @@ export function localTime(meta) {
   const date = new Date(Date.parse(meta.capturedAt) + meta.offsetMinutes * 60000);
   return date.toISOString().slice(0, 10).split('-').reverse().join('/') + ' ' + date.toISOString().slice(11, 19);
 }
+export function originLabel(meta) {
+  if (meta.source !== 'gallery') return '';
+  return meta.manualFields?.length ? 'Importada · dados editados' : 'Importada';
+}
 export function caption(meta) {
   const {gps, heading} = meta;
   const text = [
     meta.site + ' · ' + pad(meta.item) + '. ' + meta.title + (meta.variant ? ' · ' + meta.variant : ''),
+    originLabel(meta),
     meta.address,
     meta.note,
     localTime(meta) + (meta.timeSource === 'import' ? ' (importação)' : meta.assumedOffset ? ' (fuso local)' : ''),

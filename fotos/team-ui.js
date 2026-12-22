@@ -172,7 +172,7 @@ export function renderTeam(site,photos,state,actions){
   $('teamShare').disabled=$('teamCopy').disabled=!shared||!state.link;
   $('teamCopy').classList.toggle('primary',!navigator.share);
   setText('teamRole',site.team?.admin?
-    'Você criou a obra. Só neste navegador é possível excluir fotos e editar os dados da obra.':
-    'Apenas quem criou a obra pode excluir fotos e editar os dados no navegador de origem.');
+    'Você criou a obra. Neste navegador, pode excluir fotos, editar a obra e corrigir dados de fotos importadas.':
+    'Neste navegador, você pode corrigir as fotos que importar aqui. Só quem criou a obra pode excluir fotos e editar o cadastro.');
   pendingButtons();
 }

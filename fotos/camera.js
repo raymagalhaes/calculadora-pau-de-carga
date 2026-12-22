@@ -2,7 +2,7 @@ import { $, notify, fail } from './ui.js';
 import { progress, bearing, caption, pad } from './roteiro.js';
 import { startSensors } from './sensors.js';
 import { capture } from './imaging.js';
-import { readPhoto } from './import.js';
+import { importFile } from './file-photo.js';
 import { putPhoto, setSiteAddress } from './storage.js';
 import { lookupAddress, normalizeAddress } from './address.js';
 
@@ -168,6 +168,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   function close() {
     clearFeedback();
     events.abort();
+    if(busy==='import')$('photoEditor')?.close();
     if(!savedLive)lookup?.abort();
     if(editor.open)editor.close();
     clearInterval(clock);
@@ -271,8 +272,14 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     clearFeedback();
     controls();
     try {
-      const [image,data] = await Promise.all([capture(file),readPhoto(file)]);
-      if(active())showReview(image,{...data,source:'gallery'});
+      const photo=await importFile({file,site,photos,row,slot,note:$('note').value.trim(),active});
+      if(!photo)return;
+      photos.push(photo);
+      if(active()){
+        onChange();
+        close();
+        notify('Foto importada.');
+      }
     } catch (error) {
       if (active()) fail(error);
     } finally {
@@ -335,7 +342,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
       const track = stream.getVideoTracks()[0];
       front = track.getSettings?.().facingMode === 'user';
       on(track, 'ended', () => {
-        message = 'Câmera interrompida. Reabra a câmera ou use Importar.';
+        message = 'Câmera interrompida. Reabra a câmera ou use Arquivo.';
         controls();
       });
       video.srcObject = stream;
@@ -348,7 +355,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
       if (!active()) return;
       stop(stream);
       message = error.name === 'NotAllowedError' ?
-        'Câmera bloqueada. Autorize o acesso ou use Importar.' : 'Câmera indisponível. Use Importar para escolher uma foto.';
+        'Câmera bloqueada. Autorize o acesso ou use Arquivo.' : 'Câmera indisponível. Use Arquivo para escolher uma foto.';
       controls();
     }
   }
@@ -360,7 +367,8 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   dialog.showModal();
   const clock = setInterval(() => { if (!review) readings(); }, 1000);
   on(dialog, 'cancel', event => { event.preventDefault(); if (!busy) close(); });
-  on(dialog, 'close', close);
+  // O navegador pode entregar o evento anterior depois que a câmera reabriu.
+  on(dialog, 'close', () => { if (!dialog.open) close(); });
   on(window, 'pagehide', close);
   on(video, 'canplay', controls);
   on(video, 'resize', placeLegend);
