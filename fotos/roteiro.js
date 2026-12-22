@@ -133,8 +133,8 @@ export function originLabel(meta) {
 }
 export function caption(meta) {
   const {gps, heading} = meta;
+  // A identificação fica no roteiro. Fotos antigas e novas usam o mesmo texto.
   const text = [
-    meta.site + ' · ' + pad(meta.item) + '. ' + meta.title + (meta.variant ? ' · ' + meta.variant : ''),
     meta.address,
     meta.note,
     dateLabel(meta),

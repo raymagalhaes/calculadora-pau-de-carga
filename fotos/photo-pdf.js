@@ -91,7 +91,7 @@ function layout(ctx,image,caption,index,count){
   commands.push(orange+' rg '+margin+' '+(height-30)+' 5 15 re f');
   text('FOTOS CAW',margin+13,height-27,12,true,ink);
   text('RELATÓRIO FOTOGRÁFICO',margin+101,height-26,9,true,muted);
-  const page='Foto '+(index+1)+' de '+count;
+  const page=(index+1)+' / '+count;
   ctx.font='bold 11px Arial, sans-serif';
   text(page,width-margin-ctx.measureText(page).width-2,height-27,11,true,ink);
   commands.push('q '+number(w)+' 0 0 '+number(h)+' '+number((width-w)/2)+' '+number(y)+' cm /Photo Do Q');

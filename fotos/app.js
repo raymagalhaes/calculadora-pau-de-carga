@@ -556,5 +556,23 @@ async function init(){
   for(const s of sites)if(s.id!==site?.id&&needsSync(s))synchronize(s);
 }
 init().catch(e=>{$('foot').textContent='Falha ao abrir os dados. Use o Chrome fora da navegação anônima e atualize a página. '+e.message});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>notify('Sem cache offline. Mantenha a página aberta.'));
+if('serviceWorker' in navigator){
+  // Não interrompa fotos, edições ou envios em andamento ao trocar de versão.
+  const service=navigator.serviceWorker;
+  if(service.controller)service.addEventListener('controllerchange',()=>{
+    const link=$('dirUpdate');
+    link.classList.add('ready');
+    link.textContent='Atualização pronta · Reabrir Fotos CAW';
+    link.href='./';
+    $('directory').prepend(link);
+  });
+  service.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+    let lastCheck=Date.now();
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden||!navigator.onLine||Date.now()-lastCheck<300000)return;
+      lastCheck=Date.now();
+      reg.update().catch(()=>{});
+    });
+  }).catch(()=>notify('Sem cache offline. Mantenha a página aberta.'));
+}
 

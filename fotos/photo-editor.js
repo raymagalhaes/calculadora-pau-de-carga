@@ -242,14 +242,14 @@ export async function editImported({site,rows,photos,meta,blob,existingId,onSave
             <h3>Roteiro da obra</h3>
             <label>Item<select id="peItem"></select></label>
             <label>Posição da foto<select id="peSlot"></select></label>
+            <label>Nome da obra neste registro<input id="peSite" maxlength="72" required></label>
+            <label>Título<input id="peTitle" maxlength="200" required></label>
+            <label>Detalhe da foto<input id="peVariant" maxlength="160"></label>
           </section>
           <section>
             <h3>Legenda da foto</h3>
             <p>As alterações valem só para esta imagem. A galeria indica a origem da foto.</p>
-            <label>Nome da obra na legenda<input id="peSite" maxlength="72" required></label>
             <label>Endereço<textarea id="peAddress" rows="2" maxlength="260"></textarea></label>
-            <label>Título<input id="peTitle" maxlength="200" required></label>
-            <label>Detalhe da foto<input id="peVariant" maxlength="160"></label>
             <label>Observação<textarea id="peNote" rows="2" maxlength="160"></textarea></label>
             <label>Data da foto<input id="peDate" type="date" min="1000-01-01" max="9999-12-31"></label>
           </section>

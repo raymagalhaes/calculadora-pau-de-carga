@@ -182,7 +182,7 @@ export async function openWorkPhotos(siteId) {
         for (const photo of list) {
           const previous = photo.meta.caption;
           const current = applyCaption({...photo.meta}, site).caption;
-          if (previous != null && previous !== current) {
+          if (previous !== current) {
             photo.meta.caption = current;
             photos.put(photo);
           }

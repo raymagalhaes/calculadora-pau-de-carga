@@ -41,6 +41,8 @@ body.directory-open{padding-bottom:env(safe-area-inset-bottom)}
 #dirClear{margin-top:8px}
 #dirLegacy h2{font-size:19px;margin:24px 0 10px}
 #dirJoin{display:block;color:#883a05;min-height:48px;font-size:16px;margin:12px auto 0;padding:0 14px}
+#dirUpdate{display:block;width:fit-content;margin:auto;padding:11px 6px;color:var(--muted);font-size:14px;text-align:center;text-underline-offset:3px}
+#dirUpdate.ready{color:#096849;font-size:16px;font-weight:650}
 #directory :focus-visible{outline:3px solid #1865a0;outline-offset:2px}
 #directory .dir-cover :focus-visible{outline-color:white}
 #directory .dir-entry:focus-visible{outline-offset:-3px}
