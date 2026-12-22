@@ -15,6 +15,84 @@ function rearAzimuth(yaw, beta, gamma) {
   return Math.round((degrees + 720) * 10) % 3600 / 10;
 }
 
+const compassStatus = {
+  vertical: 'Visada vertical',
+  invalid: 'Sem leitura da bússola',
+  denied: 'Bússola bloqueada',
+  unavailable: 'Bússola indisponível'
+};
+
+// A medição na importação e a câmera usam o mesmo eixo da lente traseira.
+// Esta assinatura é independente do GPS e do acesso à câmera.
+function watchCompass(onReading, onIssue) {
+  const orientation = window.DeviceOrientationEvent;
+  let active = true;
+  function onOrientation(event) {
+    const { alpha, beta, gamma, webkitCompassHeading, webkitCompassAccuracy } = event;
+    const webkit = Number.isFinite(webkitCompassHeading);
+    // O evento relativo do Android também chega junto com o absoluto.
+    // Seu alpha arbitrário e o rumo de deslocamento do GPS não são azimutes da foto.
+    if (!webkit && !event.absolute && event.type !== 'deviceorientationabsolute') return;
+    if (![beta, gamma].every(Number.isFinite) ||
+        (webkit ? webkitCompassHeading < 0 || webkitCompassHeading > 360 ||
+          webkitCompassAccuracy < 0 : !Number.isFinite(alpha))) {
+      onIssue('invalid');
+      return;
+    }
+    const degrees = rearAzimuth(webkit ? webkitCompassHeading : -alpha, beta, gamma);
+    if (degrees === null) {
+      onIssue('vertical');
+      return;
+    }
+    const source = webkit ? 'webkitCompassHeading' : event.type;
+    onReading({ degrees, source, reference: 'M' });
+  }
+  function listen() {
+    if (!active) return;
+    window.addEventListener('deviceorientationabsolute', onOrientation);
+    window.addEventListener('deviceorientation', onOrientation);
+  }
+  if (orientation?.requestPermission) {
+    const denied = () => { if (active) onIssue('denied'); };
+    try {
+      orientation.requestPermission(true).then(result => result === 'granted' ? listen() : denied(), denied);
+    } catch {
+      denied();
+    }
+  } else if (orientation || 'ondeviceorientationabsolute' in window) {
+    listen();
+  } else {
+    onIssue('unavailable');
+  }
+  return () => {
+    active = false;
+    window.removeEventListener('deviceorientationabsolute', onOrientation);
+    window.removeEventListener('deviceorientation', onOrientation);
+  };
+}
+
+// Só a primeira leitura válida deste toque é aplicada à foto importada.
+export async function readCompass(signal, onTilt = () => {}) {
+  let stop, timer, abort;
+  try {
+    return await new Promise((resolve, reject) => {
+      abort = () => reject(new DOMException('Leitura cancelada.', 'AbortError'));
+      if (signal.aborted) return abort();
+      signal.addEventListener('abort', abort, {once:true});
+      timer = setTimeout(() => reject(new Error('Sem leitura. Mova o celular e tente de novo.')), HEADING_MAX_AGE);
+      stop = watchCompass(resolve, issue => {
+        if (issue === 'vertical') onTilt();
+        if (issue === 'denied') reject(new Error('Bússola bloqueada. Permita o acesso aos sensores e tente de novo.'));
+        if (issue === 'unavailable') reject(new Error('Bússola indisponível. Digite o azimute ou copie de outra foto.'));
+      });
+    });
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+    stop?.();
+  }
+}
+
 // Chamar diretamente no clique que abre a câmera, antes de qualquer await.
 export function startSensors(onUpdate) {
   const geo = navigator.geolocation;
@@ -53,48 +131,12 @@ export function startSensors(onUpdate) {
     if (state.headingStatus !== reason) update({ heading: null, headingStatus: reason });
   }
 
-  function onOrientation(event) {
-    const { alpha, beta, gamma, webkitCompassHeading, webkitCompassAccuracy } = event;
-    const webkit = Number.isFinite(webkitCompassHeading);
-    // O evento relativo do Android também chega junto com o absoluto.
-    // Seu alpha arbitrário e o rumo de deslocamento do GPS não são azimutes da foto.
-    if (!webkit && !event.absolute && event.type !== 'deviceorientationabsolute') return;
-    if (![beta, gamma].every(Number.isFinite) ||
-        (webkit ? webkitCompassHeading < 0 || webkitCompassHeading > 360 ||
-          webkitCompassAccuracy < 0 : !Number.isFinite(alpha))) {
-      noHeading('Sem leitura da bússola');
-      return;
-    }
-    const degrees = rearAzimuth(webkit ? webkitCompassHeading : -alpha, beta, gamma);
-    if (degrees === null) {
-      noHeading('Visada vertical');
-      return;
-    }
-    headingTime = Date.now();
-    const source = webkit ? 'webkitCompassHeading' : event.type;
-    if (state.heading?.degrees === degrees && state.heading.source === source) return;
-    // Referência magnética do aparelho, sem correção de declinação.
-    update({ heading: { degrees, source, reference: 'M' }, headingStatus: 'Bússola ativa' });
-  }
-
-  function listen() {
-    if (!active) return;
-    headingTime = Date.now();
-    window.addEventListener('deviceorientationabsolute', onOrientation);
-    window.addEventListener('deviceorientation', onOrientation);
-  }
-
   onUpdate(state);
-  if (orientation?.requestPermission) {
-    const denied = () => noHeading('Bússola bloqueada');
-    try {
-      orientation.requestPermission(true).then(result => result === 'granted' ? listen() : denied(), denied);
-    } catch {
-      denied();
-    }
-  } else {
-    listen();
-  }
+  const stopCompass = watchCompass(heading => {
+    headingTime = Date.now();
+    if (state.heading?.degrees === heading.degrees && state.heading.source === heading.source) return;
+    update({ heading, headingStatus: 'Bússola ativa' });
+  }, issue => noHeading(compassStatus[issue]));
   try {
     watch = geo?.watchPosition(onLocation, onLocationError, locationOptions);
   } catch {
@@ -122,8 +164,7 @@ export function startSensors(onUpdate) {
     if (!active) return;
     active = false;
     clearInterval(timer);
-    window.removeEventListener('deviceorientationabsolute', onOrientation);
-    window.removeEventListener('deviceorientation', onOrientation);
+    stopCompass();
     if (watch != null) geo.clearWatch(watch);
   };
 }

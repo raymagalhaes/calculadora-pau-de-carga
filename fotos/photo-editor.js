@@ -1,5 +1,6 @@
 import { bearing, caption, dateLabel, localDay, pad } from './roteiro.js';
 import { icon } from './ui.js';
+import { readCompass } from './sensors.js';
 
 const decimal = n => Number.isFinite(n) ? n.toLocaleString('pt-BR',{useGrouping:false,maximumSignificantDigits:17}) : '';
 function invalid(field,message) {
@@ -35,6 +36,62 @@ function referenceControl(name,title){
   return `<label class="pe-source" hidden>${title}
     <span><img alt="" hidden><select id="pe${name}From"></select></span>
   </label>`;
+}
+
+function setupCompass(dialog,get,preview){
+  const button=get('Compass'),status=get('CompassStatus'),menu=get('HeadingFrom');
+  const angle=get('Heading'),ref=get('Ref'),save=get('Save');
+  const hint=status.textContent;
+  const current=new Option();
+  current.disabled=true;
+  let pending;
+  function markSource(measured){
+    if(!current.parentElement)menu.add(current);
+    current.text=measured?'Leitura do celular':'Ajuste manual';
+    current.value=measured?'compass':'manual';
+    menu.value=current.value;
+    menu.previousElementSibling.hidden=true;
+  }
+  function finish(message){
+    pending?.abort();
+    pending=null;
+    save.disabled=false;
+    button.querySelector('span').textContent='Usar bússola agora';
+    status.textContent=message;
+  }
+  button.onclick=async()=>{
+    if(pending)return finish('Leitura cancelada. O azimute anterior foi mantido.');
+    const request=new AbortController();
+    pending=request;
+    save.disabled=true;
+    button.querySelector('span').textContent='Cancelar leitura';
+    status.textContent='Lendo a direção da câmera traseira…';
+    try{
+      const heading=await readCompass(request.signal,()=>{
+        status.textContent='Segure o celular em pé e aponte a câmera traseira para a frente.';
+      });
+      if(pending!==request||!dialog.open)return;
+      angle.value=decimal(heading.degrees);
+      ref.value=heading.reference;
+      markSource(true);
+      finish('Leitura aplicada · '+bearing(heading.degrees)+' (magnético)');
+      preview();
+    }catch(error){
+      if(pending===request)finish(error.message);
+    }
+  };
+  menu.addEventListener('change',()=>finish(hint));
+  for(const field of [angle,ref])field.addEventListener('input',()=>{
+    finish(hint);
+    markSource(false);
+  });
+  const pause=()=>{if(document.hidden&&pending)finish('Leitura interrompida. Toque para medir de novo.')};
+  document.addEventListener('visibilitychange',pause);
+  return ()=>{
+    document.removeEventListener('visibilitychange',pause);
+    pending?.abort();
+    pending=null;
+  };
 }
 
 function numeric(id,label,signed=false){
@@ -210,7 +267,8 @@ export async function editImported({site,rows,photos,meta,blob,existingId,onSave
           <section>
             <h3>Bússola</h3>
             ${referenceControl('Heading','Copiar bússola de')}
-            <p>Confira se a direção corresponde à da foto.</p>
+            <button id="peCompass" class="btn" type="button" aria-describedby="peCompassStatus">${icon('compass')}<span>Usar bússola agora</span></button>
+            <p id="peCompassStatus" role="status">Aponte a câmera traseira na direção da foto e toque para medir.</p>
             <div class="pe-pair">
               ${numeric('Heading','Azimute (°)')}
               <label>Referência<select id="peRef"><option value="T">Verdadeiro</option><option value="M">Magnético</option></select></label>
@@ -290,6 +348,7 @@ export async function editImported({site,rows,photos,meta,blob,existingId,onSave
     get('Heading').value=decimal(heading?.degrees);
     get('Ref').value=heading?.reference||'T';
   });
+  const stopCompass=setupCompass(dialog,get,preview);
 
   function collect(){
     const r=row();
@@ -331,7 +390,8 @@ export async function editImported({site,rows,photos,meta,blob,existingId,onSave
     const angle=readNumber(get('Heading'),'azimute',0,360);
     const degrees=angle==null?null:angle%360,reference=value('Ref');
     if(headingFrom.value||degrees!==(meta.heading?.degrees??null)||(degrees!=null&&reference!==meta.heading?.reference)){
-      record.heading=degrees==null?null:{degrees,reference,source:'manual'};
+      const source=headingFrom.value==='compass'?'compass':'manual';
+      record.heading=degrees==null?null:{degrees,reference,source};
       fields.add('heading');
     }
     record.manualFields=[...fields];
@@ -389,7 +449,7 @@ export async function editImported({site,rows,photos,meta,blob,existingId,onSave
   }
   form.onsubmit=async event=>{
     event.preventDefault();
-    if(saving)return;
+    if(saving||get('Save').disabled)return;
     error.textContent='';
     try{
       const data=collect();
@@ -413,6 +473,7 @@ export async function editImported({site,rows,photos,meta,blob,existingId,onSave
     dialog.showModal();
     return await new Promise(resolve=>dialog.onclose=()=>resolve(saved));
   }finally{
+    stopCompass();
     if(dialog.contains(document.getElementById('toast')))document.body.append(document.getElementById('toast'));
     dialog.remove();
     URL.revokeObjectURL(url);
