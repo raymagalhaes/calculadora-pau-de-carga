@@ -1,7 +1,6 @@
-import { caption, pad } from './roteiro.js';
+import { bearing, caption, dateLabel, localDay, pad } from './roteiro.js';
 import { icon } from './ui.js';
 
-const zoneLabel = minutes => (minutes < 0 ? '-' : '+') + pad(Math.floor(Math.abs(minutes)/60)) + ':' + pad(Math.abs(minutes)%60);
 const decimal = n => Number.isFinite(n) ? n.toLocaleString('pt-BR',{useGrouping:false,maximumSignificantDigits:17}) : '';
 function invalid(field,message) {
   throw Object.assign(new Error(message), {field});
@@ -18,19 +17,24 @@ function readNumber(field,title,min,max) {
   return value;
 }
 
-function readDate(date,time,zone) {
-  if(date.validity.badInput)invalid(date,'Confira a data.');
-  if(time.validity.badInput)invalid(time,'Confira a hora.');
-  if(!date.value&&!time.value)return {capturedAt:null,offsetMinutes:null,assumedOffset:false};
-  if(!date.value||!date.validity.valid)invalid(date,'Informe a data da foto.');
-  if(!time.value||!time.validity.valid)invalid(time,'Informe a hora da foto.');
-  const offset=zone.value.trim().replace('−','-').match(/^([+-]?)(\d{1,2})(?::?(\d{2}))?$/);
-  if(!offset||Number(offset[3]||0)>59)invalid(zone,'Use um fuso como -03:00 ou +01:00.');
-  const minutes=(offset[1]==='-'?-1:1)*(Number(offset[2])*60+Number(offset[3]||0));
-  if(Math.abs(minutes)>840)invalid(zone,'O fuso deve estar entre -14:00 e +14:00.');
-  const ms=Date.parse(date.value+'T'+time.value+'Z')-minutes*60000;
-  if(!Number.isFinite(ms))invalid(date,'Confira a data e a hora.');
-  return {capturedAt:new Date(ms).toISOString(),offsetMinutes:minutes,assumedOffset:false};
+// Cada leitura pode vir de uma foto diferente. Prefira a captura da
+// câmera mais recente da própria obra e só depois as imagens importadas.
+export function photoReferences(photos,siteId,existingId){
+  const available=photos.filter(p=>p.siteId===siteId && p.id!==existingId)
+    .sort((a,b)=>Number(b.meta.source==='camera')-Number(a.meta.source==='camera')||
+      (Date.parse(b.meta.capturedAt)||0)-(Date.parse(a.meta.capturedAt)||0)||a.id.localeCompare(b.id));
+  return {
+    gps:available.filter(({meta:{gps:g}})=>Number.isFinite(g?.latitude)&&Math.abs(g.latitude)<=90&&
+      Number.isFinite(g.longitude)&&Math.abs(g.longitude)<=180),
+    heading:available.filter(({meta:{heading:h}})=>Number.isFinite(h?.degrees)&&h.degrees>=0&&h.degrees<360&&
+      ['M','T'].includes(h.reference))
+  };
+}
+
+function referenceControl(name,title){
+  return `<label class="pe-source" hidden>${title}
+    <span><img alt="" hidden><select id="pe${name}From"></select></span>
+  </label>`;
 }
 
 function numeric(id,label,signed=false){
@@ -144,7 +148,8 @@ function cropEditor(dialog,get,url) {
 }
 
 // As anotações pertencem à foto. A obra e os metadados do arquivo de origem permanecem intactos.
-export async function editImported({site,rows,meta,blob,existing=false,onSave}){
+export async function editImported({site,rows,photos,meta,blob,existingId,onSave}){
+  const existing=!!existingId;
   if(document.getElementById('photoEditor'))return false;
   const dialog=document.createElement('dialog');
   dialog.id='photoEditor';
@@ -183,30 +188,30 @@ export async function editImported({site,rows,meta,blob,existing=false,onSave}){
           </section>
           <section>
             <h3>Legenda da foto</h3>
-            <p>As alterações valem só para esta imagem. A origem ficará marcada como importada.</p>
+            <p>As alterações valem só para esta imagem. A galeria indica a origem da foto.</p>
             <label>Nome da obra na legenda<input id="peSite" maxlength="72" required></label>
             <label>Endereço<textarea id="peAddress" rows="2" maxlength="260"></textarea></label>
             <label>Título<input id="peTitle" maxlength="200" required></label>
             <label>Detalhe da foto<input id="peVariant" maxlength="160"></label>
             <label>Observação<textarea id="peNote" rows="2" maxlength="160"></textarea></label>
+            <label>Data da foto<input id="peDate" type="date" min="1000-01-01" max="9999-12-31"></label>
           </section>
           <section>
-            <h3>Data e hora</h3>
-            <p>Confira os dados do arquivo. Deixe em branco o que não souber.</p>
-            <div class="pe-pair pe-date">
-              <label>Data<input id="peDate" type="date" min="1000-01-01" max="9999-12-31"></label>
-              <label>Hora local<input id="peTime" type="time" step="1"></label>
-            </div>
-            <label>Fuso UTC<input id="peOffset" maxlength="6" placeholder="-03:00" spellcheck="false"></label>
-          </section>
-          <section>
-            <h3>Localização e direção</h3>
-            <p>Use coordenadas decimais. Para sul e oeste, use valores negativos.</p>
+            <h3>GPS</h3>
+            ${referenceControl('Gps','Copiar GPS de')}
+            <p>Confira os valores e ajuste se precisar. Para sul e oeste, use valores negativos.</p>
             <div class="pe-pair">
               ${numeric('Lat','Latitude',true)}
               ${numeric('Lon','Longitude',true)}
               ${numeric('Altitude','Altitude (m)',true)}
               ${numeric('Accuracy','Precisão (m)')}
+            </div>
+          </section>
+          <section>
+            <h3>Bússola</h3>
+            ${referenceControl('Heading','Copiar bússola de')}
+            <p>Confira se a direção corresponde à da foto.</p>
+            <div class="pe-pair">
               ${numeric('Heading','Azimute (°)')}
               <label>Referência<select id="peRef"><option value="T">Verdadeiro</option><option value="M">Magnético</option></select></label>
             </div>
@@ -244,18 +249,47 @@ export async function editImported({site,rows,meta,blob,existing=false,onSave}){
     get('Variant').value=initial?(meta.variant??r.slots[slot.value]):r.slots[slot.value];
   }
   positions(true);
-  const instant=Date.parse(meta.capturedAt);
-  const zone=meta.offsetMinutes??-new Date().getTimezoneOffset();
-  const local=Number.isFinite(instant)?new Date(instant+zone*60000).toISOString():'';
   const initial={
     Site:meta.siteLabel??meta.site??site.name, Address:meta.photoAddress??meta.address??site.address??'',
-    Note:meta.note||'', Date:local.slice(0,10), Time:local.slice(11,19), Offset:zoneLabel(zone),
-    Lat:decimal(meta.gps?.latitude),Lon:decimal(meta.gps?.longitude),
-    Altitude:decimal(meta.gps?.altitude),Accuracy:decimal(meta.gps?.accuracy),
-    Heading:decimal(meta.heading?.degrees),Ref:meta.heading?.reference||'T'
+    Note:meta.note||'', Date:localDay(meta)
   };
   for(const [key,value] of Object.entries(initial))get(key).value=value;
-  const baseDate=[get('Date').value,get('Time').value,get('Offset').value];
+  const refs=photoReferences(photos,site.id,existingId);
+  function setupReference(name,list,fill){
+    const menu=get(name+'From'),thumb=menu.previousElementSibling;
+    const options=new Map(list.map(p=>[p.id,p]));
+    if(list.length){
+      menu.closest('label').hidden=false;
+      menu.add(new Option(existing?'Dados salvos nesta foto':'Dados do arquivo original',''));
+      for(const photo of list){
+        const m=photo.meta;
+        const detail=name==='Gps'?m.gps.latitude.toFixed(5)+', '+m.gps.longitude.toFixed(5):bearing(m.heading.degrees);
+        const title=pad(m.item)+'.'+pad(photo.slot+1)+' · '+m.title+(m.variant?' · '+m.variant:'');
+        menu.add(new Option(title+' · '+dateLabel(m)+' · '+detail,photo.id));
+      }
+      if(!existing)menu.value=list[0].id;
+    }
+    function copy(){
+      const photo=options.get(menu.value);
+      thumb.hidden=!photo?.thumb;
+      if(photo?.thumb)thumb.src=photo.thumb;
+      else thumb.removeAttribute('src');
+      fill(photo?.meta??meta);
+    }
+    copy();
+    menu.onchange=()=>{copy();preview()};
+    return menu;
+  }
+  const gpsFrom=setupReference('Gps',refs.gps,({gps})=>{
+    get('Lat').value=decimal(gps?.latitude);
+    get('Lon').value=decimal(gps?.longitude);
+    get('Altitude').value=decimal(gps?.altitude);
+    get('Accuracy').value=decimal(gps?.accuracy);
+  });
+  const headingFrom=setupReference('Heading',refs.heading,({heading})=>{
+    get('Heading').value=decimal(heading?.degrees);
+    get('Ref').value=heading?.reference||'T';
+  });
 
   function collect(){
     const r=row();
@@ -272,12 +306,15 @@ export async function editImported({site,rows,meta,blob,existing=false,onSave}){
     for(const key of ['site','address','item','slot','title','variant','note']){
       if(record[key]!== (meta[key]??''))fields.add(key);
     }
-    if(['Date','Time','Offset'].some((id,i)=>get(id).value!==baseDate[i])){
-      const date=readDate(get('Date'),get('Time'),get('Offset'));
-      if(date.capturedAt!==meta.capturedAt||date.offsetMinutes!==meta.offsetMinutes){
-        Object.assign(record,date);
-        fields.add('date');
-      }
+    const date=get('Date');
+    if(!date.validity.valid)invalid(date,'Confira a data da foto.');
+    if(date.value!==initial.Date){
+      // A API armazena instantes. Uma data digitada é uma anotação de
+      // calendário em UTC e não gera hora de captura nos campos EXIF.
+      record.capturedAt=date.value?date.value+'T00:00:00.000Z':null;
+      record.offsetMinutes=date.value?0:null;
+      record.assumedOffset=false;
+      fields.add('date');
     }
     const latitude=readNumber(get('Lat'),'latitude',-90,90);
     const longitude=readNumber(get('Lon'),'longitude',-180,180);
@@ -287,13 +324,13 @@ export async function editImported({site,rows,meta,blob,existing=false,onSave}){
       if(latitude==null||longitude==null)invalid(get(latitude==null?'Lat':'Lon'),'Preencha latitude e longitude juntas.');
     }
     const point={latitude,longitude,altitude,accuracy};
-    if(Object.entries(point).some(([key,v])=>(meta.gps?.[key]??null)!==v)){
+    if(gpsFrom.value||Object.entries(point).some(([key,v])=>(meta.gps?.[key]??null)!==v)){
       record.gps=latitude==null?null:{...point,timestamp:null};
       fields.add('gps');
     }
     const angle=readNumber(get('Heading'),'azimute',0,360);
     const degrees=angle==null?null:angle%360,reference=value('Ref');
-    if(degrees!==(meta.heading?.degrees??null)||(degrees!=null&&reference!==meta.heading?.reference)){
+    if(headingFrom.value||degrees!==(meta.heading?.degrees??null)||(degrees!=null&&reference!==meta.heading?.reference)){
       record.heading=degrees==null?null:{degrees,reference,source:'manual'};
       fields.add('heading');
     }

@@ -237,7 +237,6 @@
   #pePreview,#peSave{padding:8px 12px;font-size:16px;gap:7px}
 }
 @media(max-width:400px) {
-  #peFields .pe-date{grid-template-columns:minmax(0,1fr)}
   #peFields input,#peFields select{padding-inline:7px}
   #peFields .pe-number:has(button) input{padding-right:40px}
   #peFields .pe-pair:has(#peLat){grid-template-columns:minmax(0,1fr)}
@@ -246,3 +245,7 @@
   #peSave{flex:1}
   #pePreview svg{display:none}
 }
+#peFields .pe-source[hidden]{display:none}
+#peFields .pe-source span{display:flex;align-items:center;gap:9px;margin-top:5px}
+#peFields .pe-source img{width:48px;height:48px;flex:none;object-fit:cover;border-radius:8px}
+#peFields .pe-source select{flex:1;min-width:0;margin:0}

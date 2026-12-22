@@ -22,7 +22,7 @@ export async function importFile({file,site,photos,row,slot,note='',active}){
     title:row.title,variant:row.slots[slot],note
   },site);
   let saved;
-  await editImported({site,rows:progress(site,photos),meta,blob:image.blob,
+  await editImported({site,rows:progress(site,photos),photos,meta,blob:image.blob,
     onSave:async (edited,crop)=>{
       // Recortar diretamente do arquivo escolhido evita recomprimir o JPEG da prévia.
       const {thumb,blob}=crop?await capture(file,crop):image;
@@ -38,7 +38,7 @@ export async function importFile({file,site,photos,row,slot,note='',active}){
 
 export async function editFile({site,photos,photo,blob,active}){
   let saved;
-  await editImported({site,rows:progress(site,photos),meta:photo.meta,blob,existing:true,
+  await editImported({site,rows:progress(site,photos),photos,meta:photo.meta,blob,existingId:photo.id,
     onSave:async edited=>{
       if(!active())throw new Error('Abra a foto novamente para editar os dados.');
       saved=await editPhotoData(site.id,photo.id,applyCaption(edited,site));

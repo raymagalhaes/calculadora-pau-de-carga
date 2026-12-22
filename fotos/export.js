@@ -1,14 +1,14 @@
 import { tagJPEG, sidecar } from './metadata.js';
 import { makeZip } from './zip.js';
-import { clean, esc, numberOf, originLabel } from './roteiro.js';
+import { clean, esc, localDay, numberOf, originLabel } from './roteiro.js';
 
 const number = n => String(n).padStart(3, '0');
 const slug = (value, limit) => clean(String(value || '')).replace(/[^a-z0-9]+/g, '-')
   .slice(0, limit).replace(/^-|-$/g, '');
 
-// O identificador distingue até duas capturas do mesmo ponto no mesmo segundo.
+// O identificador distingue fotos da mesma posição feitas no mesmo dia.
 export function photoName(meta, id) {
-  const date = String(meta.capturedAt || '').replace(/\D/g, '').slice(0, 17);
+  const date = localDay(meta).replaceAll('-', '');
   const position = Number.isInteger(meta.slot) ? number(meta.slot + 1) : '';
   const key = String(id).replace(/[^a-z0-9-]/gu, c => '_' + c.codePointAt(0).toString(16) + '_');
   return [number(meta.item), position, slug(meta.title, 32), slug(meta.variant, 24), date, key]

@@ -119,10 +119,13 @@ export function bearing(degrees) {
   const cardinal = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(degrees / 45) % 8];
   return Number((Math.round(degrees * 10) % 3600 / 10).toFixed(1)) + '° ' + cardinal;
 }
-export function localTime(meta) {
-  if (!meta.capturedAt) return 'Data da captura indisponível';
-  const date = new Date(Date.parse(meta.capturedAt) + meta.offsetMinutes * 60000);
-  return date.toISOString().slice(0, 10).split('-').reverse().join('/') + ' ' + date.toISOString().slice(11, 19);
+export function localDay(meta) {
+  if (!meta.capturedAt) return '';
+  const date = new Date(Date.parse(meta.capturedAt) + (meta.offsetMinutes ?? 0) * 60000);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : '';
+}
+export function dateLabel(meta) {
+  return localDay(meta).split('-').reverse().join('/') || 'Data da captura indisponível';
 }
 export function originLabel(meta) {
   if (meta.source !== 'gallery') return '';
@@ -132,10 +135,9 @@ export function caption(meta) {
   const {gps, heading} = meta;
   const text = [
     meta.site + ' · ' + pad(meta.item) + '. ' + meta.title + (meta.variant ? ' · ' + meta.variant : ''),
-    originLabel(meta),
     meta.address,
     meta.note,
-    localTime(meta) + (meta.timeSource === 'import' ? ' (importação)' : meta.assumedOffset ? ' (fuso local)' : ''),
+    dateLabel(meta),
     gps ? 'Lat ' + gps.latitude.toFixed(6) + '°   Long ' + gps.longitude.toFixed(6) + '°' : 'GPS indisponível',
     gps && [gps.altitude != null ? 'Altitude ' + gps.altitude.toFixed(1) + ' m' : '',
       gps.accuracy != null ? 'Precisão ±' + gps.accuracy.toFixed(1) + ' m' : ''].filter(Boolean).join('   '),
