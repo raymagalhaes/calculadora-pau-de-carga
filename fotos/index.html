@@ -60,6 +60,7 @@
       <video muted playsinline autoplay></video>
       <img id="review" alt="Foto capturada" hidden>
       <div id="camMsg" role="status">Abrindo câmera…</div>
+      <span id="savedShot" role="status"></span>
       <div id="metrics"></div>
       <div id="cameraLegend">
         <button type="button" id="cameraAddress" title="Editar endereço da obra">
@@ -69,15 +70,18 @@
       </div>
     </div>
     <div class="camBottom">
-      <select id="slot" aria-label="Escolher foto do item"></select>
+      <div class="shotOptions">
+        <select id="slot" aria-label="Escolher foto do item"></select>
+        <button type="button" id="addNote" class="round" aria-label="Observação da foto" aria-controls="note" aria-expanded="false" title="Observação da foto"><i data-icon="edit"></i></button>
+      </div>
+      <input id="note" hidden placeholder="Observação (opcional)" maxlength="160" aria-label="Observação">
       <div id="live">
         <button id="import"><i data-icon="image"></i>Importar</button>
         <input type="file" id="file" accept="image/*" hidden>
-        <button id="shoot" disabled aria-label="Tirar foto"></button>
+        <button id="shoot" disabled aria-label="Tirar e salvar foto"></button>
         <button id="advance"><i data-icon="next"></i>Próximo</button>
       </div>
       <div id="confirm" hidden>
-        <input id="note" placeholder="Observação (opcional)" maxlength="160" aria-label="Observação">
         <div class="actions">
           <button class="btn" id="again">Refazer</button>
           <button class="btn" id="save">Salvar</button>

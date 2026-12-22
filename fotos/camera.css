@@ -153,6 +153,13 @@
   padding: 8px 10px;
 }
 #camera #slot { white-space: normal; overflow-wrap: anywhere; height: auto }
+#camera .shotOptions { display:flex; align-items:center; gap:8px; min-width:0 }
+#camera #addNote[aria-expanded=true] { color:#ffae73; background:#49352d }
+#camera #savedShot {
+  position:absolute; top:36%; left:50%; transform:translate(-50%,-50%);
+  pointer-events:none; color:white; font-weight:750; font-size:18px;
+  white-space:nowrap; text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 1px 3px #000;
+}
 #camera #note::placeholder { color: #becbd9 }
 #camera #live { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; justify-items: center }
 #camera #import, #camera #advance {

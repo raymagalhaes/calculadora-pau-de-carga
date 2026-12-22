@@ -19,6 +19,11 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   const editor=$('addressEdit'), field=$('addressInput'), hint=$('addressHint');
   const guest=Boolean(site.team && !site.team.admin);
   const addressButton=$('cameraAddress');
+  let savedTimer, noteOpen=false;
+  function clearFeedback(){
+    clearTimeout(savedTimer);
+    $('savedShot').textContent='';
+  }
   addressButton.className=guest?'readOnly':'';
   addressButton.title=guest?'Endereço da obra':'Editar endereço da obra';
   let suggestion='', attempted=false, searching=false, addressError='', manual=false;
@@ -156,10 +161,12 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     preview = review = null;
     $('review').removeAttribute('src');
     $('note').value = '';
+    noteOpen=false;
     placeLegend();
   }
 
   function close() {
+    clearFeedback();
     events.abort();
     if(!savedLive)lookup?.abort();
     if(editor.open)editor.close();
@@ -179,9 +186,9 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     };
   }
 
-  function metadata() {
+  function metadata(data=review?.data || liveData()) {
     const meta = {
-      ...(review?.data || liveData()), item:row.id, slot, title:row.title, sector:row.sector,
+      ...data, item:row.id, slot, title:row.title, sector:row.sector,
       site:site.name, address:address(), addressSource:site.addressSource||(address()?'photon':undefined),
       variant:row.slots[slot], note:$('note').value.trim()
     };
@@ -208,11 +215,14 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   function controls() {
     const ready = video.readyState >= 2 && video.videoWidth && stream?.active && !message;
     $('shoot').disabled = busy || !ready;
-    for (const id of ['slot','advance','import','note','again','save','more','exit']) $(id).disabled = busy;
+    for (const id of ['slot','advance','import','addNote','note','again','save','more','exit']) $(id).disabled = busy;
+    $('addNote').hidden=!!review;
+    $('addNote').setAttribute('aria-expanded',String(noteOpen));
+    $('note').hidden=!review&&!noteOpen;
     addressButton.disabled=guest||busy;
     $('live').hidden = video.hidden = !!review;
     $('confirm').hidden = $('review').hidden = !review;
-    const status = busy ? (review ? 'Salvando…' : 'Preparando foto…') : review ? '' : message;
+    const status = busy ? (busy==='import' ? 'Preparando foto…' : 'Salvando…') : review ? '' : message;
     $('camMsg').textContent = status;
     $('camMsg').hidden = !status;
     readings();
@@ -247,20 +257,22 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     else notify('Roteiro concluído.');
   }
 
+  function showReview(image,data){
+    preview = URL.createObjectURL(image.blob);
+    $('review').src = preview;
+    review = {...image, data};
+    $('cameraLegend').hidden=$('sub').hidden=false;
+    $('overlay').setAttribute('aria-pressed','true');
+  }
+
   async function prepare(file) {
     if (busy || review) return;
-    busy = true;
-    const data = file ? readPhoto(file) : liveData();
+    busy = 'import';
+    clearFeedback();
     controls();
     try {
-      const image = await capture(file || video);
-      const details = file ? {...await data, source:'gallery'} : data;
-      if (!active()) return;
-      preview = URL.createObjectURL(image.blob);
-      $('review').src = preview;
-      review = {...image, data:details};
-      $('cameraLegend').hidden=$('sub').hidden=false;
-      $('overlay').setAttribute('aria-pressed','true');
+      const [image,data] = await Promise.all([capture(file),readPhoto(file)]);
+      if(active())showReview(image,{...data,source:'gallery'});
     } catch (error) {
       if (active()) fail(error);
     } finally {
@@ -269,21 +281,37 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     }
   }
 
-  async function save(more) {
-    if (busy || !review) return;
-    busy = true;
+  async function save({more=false,fromCamera=false}={}) {
+    if (busy || (fromCamera ? !!review : !review)) return;
+    busy = 'save';
+    clearFeedback();
+    const data = fromCamera ? liveData() : review.data;
     controls();
     try {
-      const photo = {id:crypto.randomUUID(), siteId:site.id, slot, thumb:review.thumb, meta:metadata()};
-      await putPhoto(photo, review.blob);
+      const image = fromCamera ? await capture(video) : review;
+      const photo = {id:crypto.randomUUID(), siteId:site.id, slot, thumb:image.thumb, meta:metadata(data)};
+      try {
+        await putPhoto(photo, image.blob);
+      } catch (error) {
+        // Preserve o disparo para tentar novamente se o armazenamento falhar.
+        if(fromCamera&&active())showReview(image,data);
+        throw error;
+      }
       photos.push(photo);
       if(photo.meta.source==='camera'){
         savedLive=true;
         await useSuggestion();
       }
-      releasePreview();
+      if(active())releasePreview();
       onChange();
-      if (more) advance(true);
+      if(!active())return;
+      if (more) {
+        advance(true);
+        if(active()){
+          $('savedShot').textContent='✓ Foto salva';
+          savedTimer=setTimeout(clearFeedback,850);
+        }
+      }
       else {
         close();
         notify(guest||photo.meta.address||site.address?'Foto salva.':searching&&savedLive?
@@ -344,6 +372,11 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     events.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
   }
   on($('slot'), 'change', () => { slot = Number($('slot').value); readings(); });
+  click('addNote',()=>{
+    noteOpen=!noteOpen;
+    controls();
+    if(noteOpen)$('note').focus();
+  });
   on($('note'), 'input', readings);
   click('overlay', () => {
     $('cameraLegend').hidden = $('sub').hidden = !$('sub').hidden;
@@ -351,7 +384,7 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
   });
   click('exit', close);
   click('advance', () => advance(false));
-  click('shoot', () => prepare());
+  click('shoot', () => save({fromCamera:true,more:true}));
   click('import', () => $('file').click());
   on($('file'), 'change', () => {
     const file = $('file').files[0];
@@ -359,8 +392,8 @@ export function openCamera(site, photos, itemId, onChange, onAddress=()=>{}) {
     if (file) prepare(file);
   });
   click('again', () => { releasePreview(); controls(); });
-  click('save', () => save(false));
-  click('more', () => save(true));
+  click('save', () => save());
+  click('more', () => save({more:true}));
   stopSensors = startSensors(value => {
     sensors = value;
     if (!review || !review.data.gps) readings();
