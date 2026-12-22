@@ -120,8 +120,10 @@ export async function putSite(site) {
   return updateSite(site.id, current => {
     const { team, ...fields } = site;
     if (!current) return team ? { ...fields, team: initialTeam(team) } : fields;
+    delete fields.publishPending;
     if (current.team) {
       checkAdmin(current);
+      if (fields.template !== current.template) throw new Error('O roteiro de uma obra compartilhada é fixo.');
       if (!sameSettings(current, fields)) current.team.dirty = true;
     }
     // Uma tela aberta antes da última sincronização pode ter um cursor antigo.
@@ -129,12 +131,22 @@ export async function putSite(site) {
   });
 }
 
-export async function attachTeam(siteId, team) {
+export async function queuePublication(siteId) {
+  return updateSite(siteId, site => {
+    if (!site) throw new Error('Obra não encontrada neste aparelho.');
+    if (site.team) checkAdmin(site);
+    if (!site.team?.listed) site.publishPending = true;
+    return site;
+  });
+}
+
+export async function attachTeam(siteId, team, sent) {
   const next = initialTeam(team);
   return updateSite(siteId, site => {
     if (!site) throw new Error('Obra não encontrada neste aparelho.');
     if (site.team && site.team.room !== next.room) throw new Error('A obra já pertence a outra equipe.');
     site.team ??= next;
+    if (sent && !sameSettings(site, sent)) site.team.dirty = true;
     return site;
   });
 }
@@ -172,12 +184,36 @@ export async function putPhoto(photo, blob) {
   checkImage(blob);
   await run(['sites', 'photos', 'images'], 'readwrite', (store, abort) => {
     // Bloquear gravações órfãs caso outra aba tenha excluído a obra.
-    const found = store('sites').getKey(site);
-    found.onsuccess = () => {
-      if (found.result === undefined) abort(new Error('A obra foi excluída. Selecione outra obra.'));
-    };
+    read(store('sites').get(site), abort, current => {
+      if (!current) throw new Error('A obra foi excluída. Selecione outra obra.');
+      if (current.team?.uploads) {
+        current.team.uploads.push(key);
+        store('sites').put(current);
+      }
+    });
     store('photos').add(photoData(photo, site));
     store('images').add(blob, key);
+  });
+}
+
+// Monta a fila uma única vez para obras antigas. As consultas seguintes não
+// precisam carregar todas as miniaturas para descobrir se há algo a enviar.
+export async function uploadsFor(siteId) {
+  return run(['sites','photos'], 'readwrite', (store, abort) => {
+    const result = {result:[]};
+    read(store('sites').get(siteId), abort, site => {
+      if (!site?.team) return;
+      if (site.team.uploads) {
+        result.result = site.team.uploads;
+        return;
+      }
+      read(store('photos').index('bySite').getAll(siteId), abort, list => {
+        site.team.uploads = list.filter(p => !p.remote).map(p => p.id);
+        store('sites').put(site);
+        result.result = site.team.uploads;
+      });
+    });
+    return result;
   });
 }
 
@@ -220,6 +256,7 @@ export async function queueDelete(siteId, photoId) {
     const removed = site.team.removed ??= [];
     if (removed.includes(photoId)) return site;
     removed.push(photoId);
+    if (site.team.uploads) site.team.uploads = site.team.uploads.filter(key => key !== photoId);
     read(store('photos').get(photoId), abort, photo => {
       if (photo?.siteId !== siteId) throw new Error('Foto não encontrada nesta obra.');
       store('photos').delete(photoId);
@@ -256,6 +293,10 @@ export async function applyRemote(siteId, room, changes) {
   return updateSite(siteId, (site, store, abort) => {
     const team = site?.team;
     if (team?.room !== room) throw new Error('A equipe não corresponde à obra local.');
+    if (changes.listed) {
+      team.listed = true;
+      delete site.publishPending;
+    }
     if (changes.rev >= team.rev) {
       if (!team.dirty) Object.assign(site, settings(changes.site));
       team.rev = changes.rev;
@@ -269,6 +310,7 @@ export async function applyRemote(siteId, room, changes) {
       team.cursor = event.seq;
     }
     team.cursor = Math.max(team.cursor, changes.cursor);
+    if (team.uploads) team.uploads = team.uploads.filter(key => !last.has(key));
     for (const [key, event] of last) {
       if (event.deleted) removed.delete(key);
       else if (removed.has(key)) continue;

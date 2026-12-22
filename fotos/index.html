@@ -12,18 +12,21 @@
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./camera.css">
 <link rel="stylesheet" href="./team.css">
+<link rel="stylesheet" href="./directory.css">
 <script type="module" src="./app.js"></script>
 </head>
 <body>
 <header><div class="wrap bar">
   <div class="brand"><img src="./icon.svg" alt="" width="36" height="36">Fotos <b>CAW</b></div>
-  <nav id="tabs" aria-label="Menu principal"></nav>
-  <button id="sites" class="btn"><i data-icon="folder"></i>Obras</button>
+  <nav id="tabs" hidden aria-label="Menu principal"></nav>
+  <button id="sites" hidden class="btn"><i data-icon="folder"></i>Obras</button>
 </div></header>
 <main class="wrap">
-  <section id="hero"></section>
+  <section id="directory" hidden></section>
+  <section id="hero" hidden></section>
   <button type="button" id="addressBar" hidden title="Editar endereço da obra"></button>
-  <div id="teamBar"></div>
+  <div id="teamBar" hidden></div>
+  <button type="button" class="btn" id="publish" hidden>Incluir na lista pública</button>
   <section id="checklist" hidden>
     <div class="layout">
       <aside id="stages" class="panel"></aside>
@@ -43,7 +46,7 @@
   </section>
   <section id="gallery" hidden></section>
   <section id="send" hidden></section>
-  <p id="foot" class="muted">Abrindo o relatório…</p>
+  <p id="foot" class="muted">Abrindo as obras…</p>
 </main>
 <dialog id="sheet"></dialog>
 <dialog id="camera" aria-label="Fotografar item">

@@ -93,7 +93,7 @@
   #teamRefresh {padding:8px}
   #teamRefresh span {display:none}
 }
-@media(max-width:430px){
+@media(max-width:490px){
   #teamOpen {display:grid;grid-template-columns:38px minmax(0,1fr);column-gap:10px;row-gap:2px;line-height:1.22}
   #teamBar .teamGlyph {grid-column:1;grid-row:1/3}
   #teamSummary {grid-column:2}
@@ -104,3 +104,5 @@
 }
 
 #edit:disabled,#addressBar:disabled {opacity:1}
+#publish{margin:-5px 0 18px;color:#883a05;border-color:#dfbb97}
+#teamBar .teamName{white-space:nowrap}

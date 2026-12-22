@@ -72,7 +72,7 @@ function setup(){
   $('teamBar').innerHTML=`
     <button type="button" id="teamOpen" aria-label="Equipe" aria-describedby="teamSummary" aria-haspopup="dialog" aria-controls="teamDialog">
       <span class="teamGlyph">${teamIcon}</span>
-      <span class="teamName">Equipe</span>
+      <span class="teamName" id="teamName">Equipe</span>
       <span id="teamSummary"></span>
     </button>
     <button type="button" class="btn" id="teamRefresh" aria-label="Sincronizar agora" title="Sincronizar agora">
@@ -106,7 +106,7 @@ function setup(){
         <button class="btn primary" type="button" id="teamShare">${icon('share')} Compartilhar</button>
         <button class="btn" type="button" id="teamCopy">Copiar link</button>
       </div>
-      <small>Quem receber o link poderá ver as fotos, a localização e o progresso, além de adicionar fotos sem login.</small>
+      <small id="teamAudience">Quem receber o link poderá ver as fotos, a localização e o progresso, além de adicionar fotos sem login.</small>
       <small id="teamRole"></small>
       <button class="btn" type="button" id="teamSync">${syncIcon} Sincronizar agora</button>
     </div>
@@ -149,18 +149,24 @@ export function renderTeam(site,photos,state,actions){
   const pending=state.pending||0;
   const waiting=pending===1?'1 pendência':pending+' pendências';
   const time=state.lastSync?new Date(state.lastSync).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'';
-  const label=state.error?'Verificar conexão':state.busy?'Sincronizando…':!shared?'Só neste aparelho':
+  const label=!navigator.onLine?'Sem conexão':state.error?'Verificar conexão':state.busy?'Sincronizando…':
+    site.publishPending?'Publicação pendente':!shared?'Só neste aparelho':
     pending?waiting:time?'Atualizada às '+time:'Compartilhada';
   const tone=state.error?'error':state.busy?'busy':!shared?'local':pending?'waiting':'shared';
   $('teamBar').dataset.tone=tone;
+  setText('teamName',site.team?.listed?'Obra pública':site.publishPending?'Na fila':'Equipe');
+  setText('teamAudience',site.team?.listed?
+    'Qualquer pessoa pode abrir esta obra na lista pública, ver fotos e localização e adicionar imagens.':
+    'Quem receber o link poderá ver as fotos, a localização e o progresso, além de adicionar fotos sem login.');
   setText('teamSummary',label);
   $('teamSummary').title=state.error||state.message||label;
   setText('teamSite',site.name);
   setText('teamCount',numberOf(photos.length)+(shared&&pending?' · '+waiting:''));
   setText('teamMessage',state.message||(!state.error&&(!pending||state.busy)?label:''));
   setText('teamError',state.error||'');
-  $('teamLocal').hidden=shared;
-  $('teamCloud').hidden=$('teamRefresh').hidden=!shared;
+  $('teamLocal').hidden=shared||site.publishPending;
+  $('teamCloud').hidden=!shared;
+  $('teamRefresh').hidden=!shared&&!site.publishPending;
   if($('teamLink').value!==(state.link||''))$('teamLink').value=state.link||'';
   $('teamShare').hidden=!navigator.share;
   $('teamShare').disabled=$('teamCopy').disabled=!shared||!state.link;

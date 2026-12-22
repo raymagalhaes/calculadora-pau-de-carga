@@ -1,7 +1,8 @@
 import { $,icon,notify,fail,download } from './ui.js';
-import { progress,groups,clean,pad,esc,caption,numberOf,orderedPhotos } from './roteiro.js';
-import { listSites, putSite, listPhotos, deletePhoto, deleteSite, queueDelete } from './storage.js';
+import { percent,progress,groups,clean,pad,esc,caption,numberOf,orderedPhotos } from './roteiro.js';
+import { listSites, putSite, listPhotos, deletePhoto, deleteSite, queueDelete, queuePublication } from './storage.js';
 import { createTeam, joinTeam, refreshTeam, teamLink, fetchImage } from './team-sync.js';
+import { directory } from './directory.js';
 import { renderTeam, closeTeam } from './team-ui.js';
 import { openCamera } from './camera.js';
 import { sendPanel } from './send.js';
@@ -13,10 +14,11 @@ import { lookupAddress,normalizeAddress } from './address.js';
 const pages = [['checklist','Roteiro','list'],['gallery','Fotos','image'],['send','Enviar','share']];
 const models = {prime:'CAW Prime',classic:'Lista original'};
 const modelLabel = s=>models[s.template]+' · '+progress(s,[]).length+' itens';
-const key = 'fotos-caw:'+new URL('.',import.meta.url).pathname;
+const home=directory({create:()=>editSite(null),join:joinDialog,choose});
+let navigation=0;
 const sheet = $('sheet');
 let sites=[], site, photos=[], rows=[], page='checklist', stage=0, preview;
-const newSite = (name='Minha obra',template='prime')=>({id:crypto.randomUUID(),name,address:'',template,hasMW:true,skipped:[]});
+const newSite = (name,template='prime')=>({id:crypto.randomUUID(),publishPending:true,name,address:'',template,hasMW:true,skipped:[]});
 const pending = row=>!row.done && !row.skipped;
 const guest = s=>!!s?.team&&!s.team.admin;
 const syncStates=new Map();
@@ -26,6 +28,8 @@ function stateFor(id){
 }
 function drawTeam(){
   if(!site)return;
+  $('publish').hidden=!!(guest(site)||site.team?.listed||site.publishPending);
+  $('publish').disabled=!!stateFor(site.id).busy;
   const pending=site.team?photos.filter(p=>!p.remote).length+
     Number(!!site.team.dirty)+(site.team.removed?.length||0):0;
   renderTeam(site,photos,{...stateFor(site.id),pending,link:teamLink(site)},{
@@ -33,45 +37,69 @@ function drawTeam(){
   });
 }
 async function connect(link){
-  const original=site, state=stateFor(original.id);
-  state.busy=true;
-  state.error='';
-  state.message=link?'Abrindo a obra…':'Criando o link…';
-  drawTeam();
-  let connected;
+  const original=site, state=original&&stateFor(original.id);
+  const turn=++navigation;
+  if(state){
+    state.busy=true;
+    state.error='';
+    state.message=link?'Abrindo a obra…':'Criando o link…';
+    drawTeam();
+  }
   try{
-    connected=link?await joinTeam(link):await createTeam(original);
+    const connected=link?await joinTeam(link):await createTeam(original);
+    if(turn!==navigation)return;
     sites=await listSites();
+    if(turn!==navigation)return;
     if(link){
       closeTeam();
       if(sheet.open)sheet.close();
-      await choose(connected,false);
-      notify('Obra compartilhada · '+connected.name);
-    }else if(site.id===original.id){
+      await choose(connected);
+    }else if(site?.id===original.id){
       site=connected;
       render();
+      synchronize(connected,true);
     }
-    if(link&&location.hash.startsWith('#obra='))history.replaceState(null,'',location.pathname+location.search);
   }catch(e){
-    state.error=e.message;
-    if(!$('teamDialog').open)fail(e);
+    if(state)state.error=e.message;
+    if(turn===navigation&&!$('teamDialog')?.open)fail(e);
   }finally{
-    state.busy=false;
-    state.message='';
-    drawTeam();
+    if(state){
+      state.busy=false;
+      state.message='';
+      if(state.repeat){state.repeat=false;synchronize(site?.id===original.id?site:original)}
+      drawTeam();
+    }
   }
-  if(connected)synchronize(connected);
 }
+function joinDialog(){
+  modal('Entrar por link','<form id="enterLink" class="stack"><label>Link da obra<input id="invite" type="url" required placeholder="https://…" autocomplete="off"></label><button class="btn primary">Abrir obra</button></form>');
+  $('enterLink').onsubmit=async event=>{
+    event.preventDefault();
+    const button=event.submitter;
+    button.disabled=true;
+    await connect($('invite').value.trim());
+    button.disabled=false;
+  };
+}
+$('publish').onclick=async()=>{
+  const original=site;
+  if(!original||guest(original)||!confirm('Incluir “'+original.name+'” na lista pública? Qualquer pessoa poderá ver todas as fotos, o endereço, o GPS e o progresso e adicionar fotos sem convite.'))return;
+  try{
+    const updated=await queuePublication(original.id);
+    if(site?.id===updated.id){site=updated;render()}
+    synchronize(updated,true);
+  }catch(e){fail(e)}
+};
 async function reconcile(id){
   const latest=await listSites();
   sites=latest;
   const next=sites.find(s=>s.id===id);
-  if(!next||site.id!==id||!next.team)return;
+  if(!next||site?.id!==id||!next.team)return;
   if(JSON.stringify(next.team)===JSON.stringify(site.team))return;
   // A captura e a preparação do ZIP continuam com a seleção original.
   if($('camera').open||$('options')?.querySelector('progress'))return;
   const list=await listPhotos(id);
-  if(site.id!==id||$('camera').open||$('options')?.querySelector('progress'))return;
+  if(site?.id!==id||$('camera').open||$('options')?.querySelector('progress'))return;
   site=next;
   photos=list;
   syncCaptions();
@@ -79,35 +107,48 @@ async function reconcile(id){
   render();
 }
 async function synchronize(current,again=false){
-  if(!current?.team)return;
+  if(!current?.team&&!current?.publishPending)return;
   const id=current.id, state=stateFor(id);
   if(state.busy){if(again)state.repeat=true;return}
   state.busy=true;
   state.error='';
   state.message='Atualizando a obra…';
-  if(site.id===id)drawTeam();
+  if(site?.id===id)drawTeam();
   try{
-    await refreshTeam(id,message=>{
+    const result=await refreshTeam(id,message=>{
       state.message=message;
-      if(site.id===id)drawTeam();
+      if(site?.id===id)drawTeam();
     });
     state.lastSync=Date.now();
+    if(!site&&(result.changed||current.publishPending))home.refresh(true);
   }catch(e){state.error=e.message}
   finally{
     try{await reconcile(id)}catch(e){state.error=e.message}
     state.busy=false;
     state.message='';
-    if(site.id===id)drawTeam();
+    if(site?.id===id)drawTeam();
     if(state.repeat){state.repeat=false;synchronize(current)}
   }
 }
-function resumeSync(){
-  if(document.hidden||!site)return;
-  for(const s of sites)if(s.team)synchronize(s);
+function needsSync(s){
+  const t=s.team;
+  return s.publishPending||t&&(t.dirty||t.removed?.length||!t.uploads||t.uploads.length);
+}
+async function resumeSync(){
+  if(document.hidden)return;
+  if(!site)home.refresh(true);
+  else drawTeam();
+  if(!navigator.onLine)return;
+  sites=await listSites();
+  for(const s of sites){
+    if(s.id===site?.id||needsSync(s))synchronize(s);
+  }
 }
 async function invitation(){
   if(!location.hash.startsWith('#obra=')||$('camera').open)return;
-  await connect(location.href);
+  const link=location.href;
+  history.replaceState(history.state,'',location.pathname+location.search);
+  await connect(link);
 }
 function hiddenNotice(){
   const hidden=photos.length-rows.reduce((n,r)=>n+r.shots.length,0);
@@ -125,15 +166,40 @@ function go(next){
   render();
   window.scrollTo(0,0);
 }
-async function choose(next,update=true){
-  const list=await listPhotos(next.id);
+function showDirectory(){
+  navigation++;
+  if(sheet.open)sheet.close();
+  closeTeam();
+  site=null;
+  photos=[];
+  rows=[];
+  document.body.classList.add('directory-open');
+  $('directory').hidden=false;
+  for(const id of ['hero','tabs','sites','teamBar','publish','addressBar','checklist','gallery','send','foot'])$(id).hidden=true;
+  for(const id of ['gallery','rows','send'])$(id).replaceChildren();
+  home.show();
+  window.scrollTo(0,0);
+}
+async function choose(next,record=true){
+  const turn=++navigation;
+  const latest=(await listSites()).find(s=>s.id===next.id);
+  if(!latest)throw new Error('Obra indisponível. Atualize a lista.');
+  const list=await listPhotos(latest.id);
+  if(turn!==navigation)return;
+  home.hide();
+  document.body.classList.remove('directory-open');
+  $('directory').hidden=true;
+  for(const id of ['hero','tabs','sites','teamBar','foot'])$(id).hidden=false;
   photos=list;
-  site=next;
+  site=latest;
+  if(record&&history.state?.cawSite!==site.id){
+    const method=history.state?.cawSite?'replaceState':'pushState';
+    history[method]({cawSite:site.id},'',location.pathname+location.search);
+  }
   syncCaptions();
-  try{localStorage.setItem(key,site.id)}catch{}
   reset();
   go('checklist');
-  if(update)synchronize(site,true);
+  synchronize(site,true);
 }
 function syncCaptions(){
   for(const p of photos){
@@ -146,7 +212,7 @@ function syncCaptions(){
 function cameraAddressChanged(updated){
   sites=sites.map(s=>s.id===updated.id?updated:s);
   synchronize(updated,true);
-  if(site.id!==updated.id)return;
+  if(site?.id!==updated.id)return;
   site.address=updated.address;
   site.addressSource=updated.addressSource;
   site.team=updated.team;
@@ -154,13 +220,14 @@ function cameraAddressChanged(updated){
   render();
 }
 function render(){
+  if(!site)return;
   rows=progress(site,photos);
   drawTeam();
   for(const [id] of pages) $(id).hidden=id!==page;
   $('tabs').innerHTML=pages.map(([id,label,img])=>'<button data-page="'+id+'" aria-current="'+(id===page?'page':'false')+'">'+icon(img)+label+'</button>').join('');
   const total=rows.reduce((n,r)=>n+(r.skipped?0:r.slots.length),0);
   const filled=rows.reduce((n,r)=>n+r.filled,0);
-  const pct=filled===total?100:Math.floor(filled*100/total);
+  const pct=percent(filled,total);
   const next=rows.find(r=>(!stage||stage===r.stage)&&pending(r))||rows.find(pending);
   $('hero').innerHTML='<div class="heroInfo"><div class="overline">Relatório de torre</div><h1><button id="edit" title="Editar obra"><span>'+esc(site.name)+'</span>'+icon('edit')+'</button></h1>'+
     '<div class="progressLabel"><span><b>'+filled+'</b> de '+total+' fotos previstas</span><b>'+pct+'%</b></div><progress value="'+filled+'" max="'+total+'"></progress></div>'+
@@ -184,7 +251,9 @@ function render(){
     sendPanel($('options'),site,orderedPhotos(rows),rows,notify);
   }
   if(page!=='send') $('send').replaceChildren();
-  $('foot').textContent=site.team?'Obra compartilhada. Mantenha o app aberto e conectado até concluir os envios.':'Fotos salvas só neste navegador. Exporte uma cópia antes de limpar os dados do site.';
+  $('foot').textContent=site.publishPending?'Publicação pendente. Mantenha o app aberto com internet para enviar a obra e as fotos.':
+    site.team?.listed?'Obra pública. Qualquer pessoa pode ver as fotos e a localização e adicionar imagens.':
+    site.team?'Obra compartilhada. Mantenha o app aberto e conectado até concluir os envios.':'Fotos salvas só neste navegador. Exporte uma cópia antes de limpar os dados do site.';
 }
 function renderList(){
   const sections=[[0,'Todas as etapas'],...groups(site)];
@@ -240,16 +309,9 @@ sheet.onclose=()=>{
   if ($('toast').parentElement===sheet) document.body.append($('toast'));
   sheet.replaceChildren();
 };
-function siteList(){
-  modal('Obras neste aparelho','<div class="stack">'+sites.map(s=>'<button class="btn site" data-site="'+s.id+'"><span>'+esc(s.name)+(s.address?'<small>'+esc(s.address)+'</small>':'')+'<small>'+modelLabel(s)+(s.hasMW===false?' · Sem MW':'')+(s.team?' · Equipe':'')+'</small></span>'+icon(site.id===s.id?'check':'next')+'</button>').join('')+
-    '<button class="btn primary" id="new">'+icon('plus')+'Nova obra</button><button class="btn" id="rename">Editar obra atual</button></div>');
-  $('new').onclick=()=>editSite(null);
-  $('rename').hidden=guest(site);
-  $('rename').onclick=()=>editSite(site);
-}
 function editSite(current,thenShoot){
   if(guest(current))return;
-  const locked=current&&(photos.length>0||current.team);
+  const locked=current&&(photos.length>0||current.team||current.publishPending);
   modal(current?'Dados da obra':'Nova obra','<form id="form" class="stack"><label>Nome ou código da obra<input id="name" maxlength="72" required placeholder="Digite o nome da obra" value="'+esc(current?.name==='Minha obra'?'':current?.name||'')+'"></label>'+
     '<div class="addressField"><label for="address">Endereço completo da obra</label>'+
     '<textarea id="address" rows="3" maxlength="260" placeholder="Rua ou estrada, número, complemento, bairro, cidade/UF e CEP">'+esc(current?.address||'')+'</textarea>'+
@@ -261,8 +323,9 @@ function editSite(current,thenShoot){
     '<label class="toggle"><input id="hasMW" type="checkbox" '+(current?.hasMW===false?'':'checked')+'> Torre com MW</label>'+
     '<strong id="modelTotal" aria-live="polite"></strong>'+
     '<p class="muted">'+(locked?'Desmarcar MW retira essas fotos do envio e mantém os arquivos no aparelho.':'O CAW Prime organiza o RF por setor. A lista original segue os 55 itens escritos.')+'</p>'+
-    '<button class="btn primary">'+(thenShoot?'Salvar e fotografar':'Salvar obra')+'</button>'+
-    (current&&!current.team&&sites.length>1?'<button type="button" class="danger" id="removeSite">Excluir esta obra</button>':'')+'</form>');
+    (!current?'<p class="notice">Esta obra será pública. Qualquer pessoa poderá ver as fotos, o endereço, o GPS e o progresso e adicionar fotos sem login.</p>':'')+
+    '<button class="btn primary">'+(!current?'Criar obra pública':thenShoot?'Salvar e fotografar':'Salvar obra')+'</button>'+
+    (current&&!current.team&&!current.publishPending?'<button type="button" class="danger" id="removeSite">Excluir esta obra</button>':'')+'</form>');
   $('model').value=current?.template||'prime';
   const address=$('address'), locate=$('locate'), status=$('addressStatus');
   let controller=new AbortController();
@@ -305,8 +368,8 @@ function editSite(current,thenShoot){
     try{
       await deleteSite(current.id);
       sites=await listSites();
-      await choose(sites[0]);
       sheet.close();
+      returnToList();
     }catch(e){fail(e)}
   };
   $('form').onsubmit=async event=>{
@@ -333,13 +396,13 @@ function editSite(current,thenShoot){
   };
 }
 function shoot(id,bypass=false){
-  if(!bypass&&!site.team&&site.name==='Minha obra'&&!photos.length)return editSite(site,id);
+  if(!bypass&&!site.team&&!site.publishPending&&site.name==='Minha obra'&&!photos.length)return editSite(site,id);
   openCamera(site,photos,id,()=>{render();synchronize(site,true)},cameraAddressChanged);
 }
 async function view(p){
   if(!p)return;
   const blob=await fetchImage(p.id);
-  if(site.id!==p.siteId||!photos.some(v=>v.id===p.id)||sheet.open||$('camera').open)return;
+  if(site?.id!==p.siteId||!photos.some(v=>v.id===p.id)||sheet.open||$('camera').open)return;
   preview=URL.createObjectURL(blob);
   modal('Foto '+pad(p.meta.item)+' · '+(p.meta.variant||'Detalhes'),'<div class="stack"><div class="viewer"><img src="'+preview+'" alt="Foto da obra"><div class="caption">'+esc(p.meta.caption)+'</div></div>'+
     '<label class="toggle"><input id="showSub" type="checkbox" checked> Mostrar legenda na cópia</label><div class="actions"><button id="get" class="btn">Baixar JPG</button><button id="sharePhoto" class="btn primary">'+icon('share')+'Compartilhar</button></div>'+
@@ -382,16 +445,20 @@ $('mw').onchange=async event=>{
   try{
     Object.assign(next,await putSite(next));
     sites=sites.map(s=>s.id===next.id?next:s);
-    if(site.id!==next.id)return;
+    if(site?.id!==next.id)return;
     site=next;
     if(stage&&!groups(site).some(([id])=>id===stage))stage=0;
     render();
     synchronize(site,true);
     if(!site.hasMW&&hiddenNotice())notify('Fotos de MW mantidas no aparelho e retiradas do envio.');
-  }catch(e){input.checked=site.hasMW!==false;fail(e)}
+  }catch(e){input.checked=site?.hasMW!==false;fail(e)}
   finally{input.disabled=guest(site)}
 };
-$('sites').onclick=()=>{if(site)siteList()};
+function returnToList(){
+  if(history.state?.cawSite)history.back();
+  else showDirectory();
+}
+$('sites').onclick=returnToList;
 document.addEventListener('click',async event=>{
   const b=event.target.closest('button');
   if(!b||!site)return;
@@ -409,29 +476,45 @@ document.addEventListener('click',async event=>{
       const next={...site,skipped:r.skipped?site.skipped.filter(x=>x!==r.id):[...site.skipped,r.id]};
       Object.assign(next,await putSite(next));
       sites=await listSites();
+      if(site?.id!==next.id)return;
       site=next;render();
       synchronize(site,true);
     }
-    if(d.site){await choose(sites.find(x=>x.id===d.site));sheet.close()}
     if(d.view)await view(photos.find(x=>x.id===d.view));
   }catch(e){fail(e)}
 });
 async function init(){
   sites=await listSites();
-  if(!sites.length){const first=newSite();await putSite(first);sites=[first]}
-  let last;
-  try{last=localStorage.getItem(key)}catch{}
-  await choose(sites.find(s=>s.id===last)||sites[0],false);
+  history.replaceState(null,'',location.href);
+  showDirectory();
   window.addEventListener('hashchange',invitation);
+  window.addEventListener('popstate',async event=>{
+    if(location.hash.startsWith('#obra='))return;
+    if($('camera').open)$('exit').click();
+    try{
+      const id=event.state?.cawSite;
+      const saved=id&&(await listSites()).find(s=>s.id===id);
+      if(saved)await choose(saved,false);
+      else showDirectory();
+    }catch(e){showDirectory();fail(e)}
+  });
   $('camera').addEventListener('close',()=>{
     if(location.hash.startsWith('#obra='))invitation();
-    else if(site.team)reconcile(site.id).catch(fail);
+    else if(site)reconcile(site.id).catch(fail);
   });
+  const resume=()=>resumeSync().catch(fail);
+  for(const event of ['online','offline'])window.addEventListener(event,resume);
+  document.addEventListener('visibilitychange',resume);
+  setInterval(()=>{
+    if(!document.hidden&&navigator.onLine&&site)synchronize(site);
+  },4000);
+  setInterval(()=>{
+    if(document.hidden||!navigator.onLine)return;
+    if(!site)home.refresh();
+    for(const s of sites)if(s.id!==site?.id&&needsSync(s))synchronize(s);
+  },15000);
   await invitation();
-  window.addEventListener('online',resumeSync);
-  document.addEventListener('visibilitychange',resumeSync);
-  setInterval(()=>{if(!document.hidden&&site.team)synchronize(site)},15000);
-  resumeSync();
+  for(const s of sites)if(s.id!==site?.id&&needsSync(s))synchronize(s);
 }
 init().catch(e=>{$('foot').textContent='Falha ao abrir os dados. Use o Chrome fora da navegação anônima e atualize a página. '+e.message});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('Sem cache offline. Mantenha a página aberta.'));

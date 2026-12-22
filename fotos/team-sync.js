@@ -1,5 +1,5 @@
 import {
-  listSites, putSite, attachTeam, listPhotos, getPhoto, getBlob, cacheImage,
+  listSites, putSite, attachTeam, uploadsFor, getPhoto, getBlob, cacheImage,
   applyRemote, ackSettings, ackDelete
 } from './storage.js';
 
@@ -9,6 +9,7 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}
 const offline='Sem conexão com a equipe. As fotos salvas neste aparelho serão enviadas quando o app estiver online.';
 const lookup=async id=>(await listSites()).find(s=>s.id===id);
 const byRoom=async room=>(await listSites()).find(s=>s.team?.room===room);
+const exclusive=(key,work)=>navigator.locks?navigator.locks.request('fotos-caw:'+key,work):work();
 
 function settings({name,template,address,addressSource,hasMW,skipped}){
   return {name,template,address,addressSource,hasMW,skipped};
@@ -48,29 +49,46 @@ export function teamLink(site){
   return site.team?.room?app+'#obra='+site.team.room:'';
 }
 
+export async function publicDirectory(){
+  const all=[];
+  let before;
+  do{
+    const page=await request('directory',{before});
+    all.push(...page.entries);
+    before=page.before;
+  }while(before);
+  return all;
+}
+
 export async function createTeam(site){
   const local=await lookup(site.id);
   if(!local)throw new Error('Obra não encontrada neste aparelho.');
   if(local.team)return local;
   const team=await request('create',{site:settings(local)});
   if(!uuid.test(team.room)||!uuid.test(team.admin))throw new Error('O serviço não retornou um convite válido.');
-  return attachTeam(site.id,team);
+  return attachTeam(site.id,team,local);
 }
 
 export async function joinTeam(text){
   const link=String(text).trim(), start=app+'#obra=';
   const room=link.slice(start.length);
   if(!link.startsWith(start)||!uuid.test(room))throw new Error('Confira o link completo da obra.');
-  const known=await byRoom(room);
-  if(known)return known;
-  const first=await request('sync',{room,cursor:0});
-  // O identificador local aparece no relatório exportado e independe do convite.
-  const site=await byRoom(room)||await putSite({...first.site,id:crypto.randomUUID(),team:{room}});
-  return applyRemote(site.id,room,first);
+  return exclusive('join:'+room,async()=>{
+    const known=await byRoom(room);
+    if(known)return known;
+    const first=await request('sync',{room,cursor:0});
+    // O identificador local aparece no relatório exportado e independe do convite.
+    const site=await byRoom(room)||await putSite({...first.site,id:crypto.randomUUID(),team:{room}});
+    return applyRemote(site.id,room,first);
+  });
 }
 
 export async function refreshTeam(siteId,progress=()=>{}){
+  return exclusive(siteId,()=>exchange(siteId,progress));
+}
+async function exchange(siteId,progress){
   let site=await lookup(siteId);
+  if(site?.publishPending&&!site.team)site=await createTeam(site);
   if(!site?.team)return {site,changed:false};
   const {room,admin}=site.team;
   let changed=false;
@@ -85,6 +103,10 @@ export async function refreshTeam(siteId,progress=()=>{}){
     site=await ackDelete(siteId,id);
     changed=true;
   }
+  if(site.publishPending){
+    progress('Publicando a obra…');
+    await request('publish',{room,admin});
+  }
   // Primeiro buscar exclusões e envios já confirmados pelo servidor. Assim,
   // repetir uma transferência interrompida não duplica fotos nem as restaura.
   async function pull(){
@@ -92,7 +114,7 @@ export async function refreshTeam(siteId,progress=()=>{}){
     do{
       const {cursor,rev}=site.team;
       const page=await request('sync',{room,cursor});
-      if(page.rev!==rev||page.cursor!==cursor){
+      if(page.rev!==rev||page.cursor!==cursor||page.listed&&!site.team.listed){
         site=await applyRemote(siteId,room,page);
         changed=true;
       }
@@ -100,8 +122,11 @@ export async function refreshTeam(siteId,progress=()=>{}){
     }while(more);
   }
   await pull();
-  const waiting=(await listPhotos(siteId)).filter(p=>!p.remote);
-  for(const [i,{id,slot,thumb,meta}] of waiting.entries()){
+  const waiting=site.team.uploads??await uploadsFor(siteId);
+  for(const [i,id] of waiting.entries()){
+    const photo=await getPhoto(id);
+    if(!photo||photo.remote||photo.siteId!==siteId)continue;
+    const {slot,thumb,meta}=photo;
     progress('Enviando foto '+(i+1)+' de '+waiting.length+'…');
     const blob=await getBlob(id);
     await request('upload',{room,photo:{id,slot,thumb,meta}},blob);

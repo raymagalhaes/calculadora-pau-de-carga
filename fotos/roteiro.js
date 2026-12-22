@@ -93,6 +93,12 @@ export const items = rows.map(([title, slots = [''], target = null], index) => {
   return { id, stage, title, detail, slots, target, mw: id===43 || id===44, optional: optional.includes(id) };
 });
 
+export function percent(filled,total){
+  if(!total||filled===total)return '100';
+  const value=filled*100/total;
+  return value>0&&value<1?value.toFixed(1).replace('.',','):String(Math.floor(value));
+}
+
 export function progress(site, photos) {
   return activeItems(site).map(item => {
     const shots = photos.filter(p => p.meta.item === item.id);
