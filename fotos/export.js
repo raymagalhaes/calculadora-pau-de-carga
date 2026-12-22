@@ -1,6 +1,6 @@
 import { tagJPEG, sidecar } from './metadata.js';
 import { makeZip } from './zip.js';
-import { clean, esc, localDay, numberOf, originLabel } from './roteiro.js';
+import { applyCaption, clean, esc, localDay, numberOf, originLabel } from './roteiro.js';
 
 const number = n => String(n).padStart(3, '0');
 const slug = (value, limit) => clean(String(value || '')).replace(/[^a-z0-9]+/g, '-')
@@ -44,6 +44,7 @@ function reportData(site, photos, rows) {
     order.get(a.meta.item) - order.get(b.meta.item) ||
     a.slot - b.slot || (a.meta.capturedAt || '').localeCompare(b.meta.capturedAt || ''));
   const files = ordered.map(({ id, slot, meta }) => {
+    meta = applyCaption({...meta}, site);
     const { sector } = rows[order.get(meta.item)];
     const folder = sector ? 'fotos/RF/Setor-' + sector + '/' : 'fotos/';
     const base = folder + photoName(meta, id);

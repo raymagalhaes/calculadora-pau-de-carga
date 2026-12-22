@@ -2,17 +2,9 @@ import { capture } from './imaging.js';
 import { readPhoto } from './import.js';
 import { editImported } from './photo-editor.js';
 import { putPhoto, editPhotoData } from './storage.js';
-import { progress, caption } from './roteiro.js';
+import { progress, applyCaption } from './roteiro.js';
 
-// Um endereço personalizado (inclusive vazio) vale só para esta imagem.
-// Os demais acompanham as alterações no cadastro da obra.
-export function applyCaption(meta, site){
-  meta.site=meta.siteLabel??site.name;
-  meta.address=meta.photoAddress??site.address??'';
-  meta.addressSource=meta.photoAddress!=null?'manual':site.addressSource;
-  meta.caption=caption(meta);
-  return meta;
-}
+export { applyCaption };
 
 export async function importFile({file,site,photos,row,slot,note='',active}){
   const [image,exif]=await Promise.all([capture(file),readPhoto(file)]);

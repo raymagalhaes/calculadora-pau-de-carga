@@ -11,11 +11,29 @@ function draw(source, width, height, maxSide = 8192, crop) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.floor(width * ratio));
   canvas.height = Math.max(1, Math.floor(height * ratio));
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) throw new Error('Sem memória para preparar a foto. Tente uma imagem menor.');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(source, x, y, width, height, 0, 0, canvas.width, canvas.height);
-  return ctx;
+  try {
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('Sem memória para preparar a foto. Tente uma imagem menor.');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, x, y, width, height, 0, 0, canvas.width, canvas.height);
+    return ctx;
+  } catch (error) {
+    canvas.width = canvas.height = 0;
+    throw error;
+  }
+}
+
+async function withPhoto(source, render) {
+  const photo = new Image();
+  const url = URL.createObjectURL(source);
+  try {
+    photo.src = url;
+    // A decodificação nativa já aplica a orientação EXIF da galeria.
+    await photo.decode();
+    return await render(photo);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 async function frame(source,crop) {
@@ -26,28 +44,45 @@ async function frame(source,crop) {
     // Copia o quadro no instante do toque, antes da primeira operação assíncrona.
     return draw(source, source.videoWidth, source.videoHeight);
   }
-  const photo = new Image();
-  const url = URL.createObjectURL(source);
   try {
-    photo.src = url;
-    // A decodificação nativa já aplica a orientação EXIF da galeria.
-    await photo.decode();
-    return draw(photo, photo.naturalWidth, photo.naturalHeight, 8192, crop);
+    return await withPhoto(source, photo => draw(photo, photo.naturalWidth, photo.naturalHeight, 8192, crop));
   } catch {
     throw new Error('Não foi possível abrir a foto. Tente um JPEG ou PNG menor.');
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 
-async function jpeg(canvas) {
+async function jpeg(canvas, quality = 0.94) {
   try {
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
     if (!blob || !blob.size) throw new Error('Falha ao gerar o JPEG. Tente uma imagem menor.');
     return blob;
   } finally {
     canvas.width = canvas.height = 0;
   }
+}
+
+// O PDF desenha a legenda separadamente. Cada tentativa usa a mesma imagem
+// decodificada, sem acumular perdas de JPEG nem copiar metadados do arquivo.
+export async function pdfImage(blob, targetBytes) {
+  const limit = Number.isFinite(targetBytes) && targetBytes > 0 ? targetBytes : Infinity;
+  return withPhoto(blob, async photo => {
+    const w = photo.naturalWidth, h = photo.naturalHeight;
+    let side = Math.min(1800, Math.max(w, h));
+    const minimum = Math.min(side, 960);
+    let best;
+    for (const quality of [0.84, 0.76, 0.66, 0.56]) {
+      const { canvas } = draw(photo, w, h, side);
+      const { width, height } = canvas;
+      const encoded = await jpeg(canvas, quality);
+      if (!best || encoded.size < best.blob.size) best = { blob: encoded, width, height };
+      if (encoded.size <= limit) break;
+      // Estime o lado pelo excesso de área, com folga para a redução de
+      // qualidade. Abaixo de 960 px, priorize a leitura de detalhes da obra.
+      const scale = Math.min(1, 1.1 * Math.sqrt(limit / encoded.size));
+      side = Math.max(minimum, Math.floor(side * scale));
+    }
+    return best;
+  });
 }
 
 export async function capture(source,crop) {

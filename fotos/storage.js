@@ -1,3 +1,5 @@
+import { applyCaption } from './roteiro.js';
+
 // Isola esta instalação das demais aplicações publicadas no mesmo domínio.
 const name = 'caw:fotos:' + new URL('.', import.meta.url).pathname;
 let connection;
@@ -166,6 +168,30 @@ export async function setSiteAddress(siteId, address, addressSource, onlyIfEmpty
 export async function listPhotos(siteId) {
   id(siteId);
   return run(['photos'], 'readonly', store => store('photos').index('bySite').getAll(siteId));
+}
+
+// Refaça o texto de versões antigas ao abrir a obra, sem tocar no JPEG,
+// nas leituras gravadas, nas permissões ou na fila de sincronização.
+export async function openWorkPhotos(siteId) {
+  return run(['sites','photos'], 'readwrite', (store, abort) => {
+    const output = {};
+    read(store('sites').get(id(siteId)), abort, site => {
+      if (!site) throw new Error('Obra indisponível.');
+      const photos = store('photos');
+      read(photos.index('bySite').getAll(siteId), abort, list => {
+        for (const photo of list) {
+          const previous = photo.meta.caption;
+          const current = applyCaption({...photo.meta}, site).caption;
+          if (previous != null && previous !== current) {
+            photo.meta.caption = current;
+            photos.put(photo);
+          }
+        }
+        output.result = list;
+      });
+    });
+    return output;
+  }).catch(() => listPhotos(siteId));
 }
 
 export async function getPhoto(photoId) {

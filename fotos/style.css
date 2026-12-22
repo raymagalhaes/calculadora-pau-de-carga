@@ -137,3 +137,14 @@ dialog::backdrop{background:#071326ad}
 .tiles>div{min-width:0;overflow-wrap:anywhere}
 .tiles small+small{font-size:13px;color:#753e15}
 #sheet h2{overflow-wrap:anywhere;min-width:0}
+#options .stack{grid-template-columns:minmax(0,1fr)}
+#options .panel{overflow-wrap:anywhere}
+#options .pdfCard{border-top:4px solid var(--accent);padding-top:16px}
+#options .pdfCard .tag{background:#fff0e5;color:#95430c}
+#options .pdfActions .btn{flex:1 1 auto}
+#options select{max-width:100%;text-overflow:ellipsis}
+@media(max-width:520px){
+  #options .panel{padding:15px}
+  #options .btn{font-size:16px;padding-inline:10px}
+  #sharePDF{flex-basis:100%!important}
+}

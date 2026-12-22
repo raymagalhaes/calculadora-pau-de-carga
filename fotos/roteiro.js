@@ -109,7 +109,7 @@ export function progress(site, photos) {
   });
 }
 
-// A galeria e as duas formas de envio seguem exatamente a ordem da câmera.
+// A galeria e os envios seguem a ordem da câmera.
 export function orderedPhotos(rows) {
   return rows.flatMap(row=>[...row.shots].sort((a,b)=>a.slot-b.slot ||
     (a.meta.capturedAt||'').localeCompare(b.meta.capturedAt||'')));
@@ -145,4 +145,14 @@ export function caption(meta) {
       'Azimute indisponível'
   ];
   return text.filter(Boolean).join('\n');
+}
+
+// Um endereço personalizado (inclusive vazio) vale só para esta imagem.
+// Os demais acompanham as alterações no cadastro da obra.
+export function applyCaption(meta, site){
+  meta.site=meta.siteLabel??site.name;
+  meta.address=meta.photoAddress??site.address??'';
+  meta.addressSource=meta.photoAddress!=null?'manual':site.addressSource;
+  meta.caption=caption(meta);
+  return meta;
 }

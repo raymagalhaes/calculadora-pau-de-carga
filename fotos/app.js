@@ -1,7 +1,7 @@
 import { $,icon,notify,fail,download } from './ui.js';
 import { percent,progress,groups,clean,pad,esc,originLabel,numberOf,orderedPhotos } from './roteiro.js';
 import { applyCaption,importFile,editFile } from './file-photo.js';
-import { listSites, putSite, listPhotos, deletePhoto, deleteSite, queueDelete, queuePublication } from './storage.js';
+import { listSites, putSite, listPhotos, openWorkPhotos, deletePhoto, deleteSite, queueDelete, queuePublication } from './storage.js';
 import { createTeam, joinTeam, refreshTeam, teamLink, fetchImage } from './team-sync.js';
 import { directory } from './directory.js';
 import { renderTeam, closeTeam } from './team-ui.js';
@@ -97,7 +97,7 @@ async function reconcile(id){
   const next=sites.find(s=>s.id===id);
   if(!next||site?.id!==id||!next.team)return;
   if(JSON.stringify(next.team)===JSON.stringify(site.team))return;
-  // A captura e a preparação do ZIP continuam com a seleção original.
+  // Preserve a seleção durante a captura e o preparo de arquivos.
   if($('camera').open||$('options')?.querySelector('progress'))return;
   const list=await listPhotos(id);
   if(site?.id!==id||$('camera').open||$('options')?.querySelector('progress'))return;
@@ -105,7 +105,7 @@ async function reconcile(id){
   photos=list;
   syncCaptions();
   if(stage&&!groups(site).some(([key])=>key===stage))stage=0;
-  render();
+  render(true);
 }
 async function synchronize(current,again=false){
   if(!current?.team&&!current?.publishPending)return;
@@ -153,7 +153,9 @@ async function invitation(){
 }
 function hiddenNotice(){
   const hidden=photos.length-rows.reduce((n,r)=>n+r.shots.length,0);
-  return hidden?'<p class="notice">'+numberOf(hidden)+' de MW fora do relatório. Marque “Torre com MW” no roteiro para incluir de novo.</p>':'';
+  return hidden?'<p class="notice">'+numberOf(hidden)+(page==='send'?
+    ' de MW fora do roteiro. O PDF pode incluir essas fotos.':
+    ' de MW fora do relatório. Marque “Torre com MW” no roteiro para incluir de novo.')+'</p>':'';
 }
 const shot = p=>'<button class="thumb" data-view="'+p.id+'" aria-label="Abrir '+esc(p.meta.title)+'"><img loading="lazy" src="'+p.thumb+'" alt=""></button>';
 const findRow = id=>rows.find(r=>r.id===id);
@@ -185,7 +187,7 @@ async function choose(next,record=true){
   const turn=++navigation;
   const latest=(await listSites()).find(s=>s.id===next.id);
   if(!latest)throw new Error('Obra indisponível. Atualize a lista.');
-  const list=await listPhotos(latest.id);
+  const list=await openWorkPhotos(latest.id);
   if(turn!==navigation)return;
   home.hide();
   document.body.classList.remove('directory-open');
@@ -239,7 +241,7 @@ function cameraAddressChanged(updated){
   syncCaptions();
   render();
 }
-function render(){
+function render(fromSync=false){
   if(!site)return;
   rows=progress(site,photos);
   drawTeam();
@@ -270,8 +272,11 @@ function render(){
   if(page==='checklist') renderList();
   else if(page==='gallery') renderPhotos();
   else{
+    // Mantenha o PDF pronto disponível se chegar outra foto da equipe.
+    const prepared=fromSync&&$('preparedPDF');
     $('send').innerHTML='<h2>Enviar pelo WhatsApp</h2>'+hiddenNotice()+'<section id="options"></section>';
-    sendPanel($('options'),site,orderedPhotos(rows),rows,notify);
+    const all=site.hasMW===false?orderedPhotos(progress({...site,hasMW:true},photos)):orderedPhotos(rows);
+    sendPanel($('options'),site,orderedPhotos(rows),rows,notify,all,prepared);
   }
   if(page!=='send') $('send').replaceChildren();
   $('foot').textContent=site.publishPending?'Publicação pendente. Mantenha o app aberto com internet para enviar a obra e as fotos.':
@@ -428,6 +433,7 @@ async function view(p){
   if(!p)return;
   const blob=await fetchImage(p.id);
   if(site?.id!==p.siteId||!photos.some(v=>v.id===p.id)||sheet.open||$('camera').open)return;
+  applyCaption(p.meta,site);
   preview=URL.createObjectURL(blob);
   const canEdit=p.meta.source==='gallery'&&(!guest(site)||p.editKey);
   modal('Foto '+pad(p.meta.item)+' · '+(p.meta.variant||'Detalhes'),'<div class="stack"><div class="viewer"><img src="'+preview+'" alt="Foto da obra"><div class="caption">'+esc(p.meta.caption)+'</div></div>'+
@@ -481,7 +487,7 @@ $('mw').onchange=async event=>{
     if(stage&&!groups(site).some(([id])=>id===stage))stage=0;
     render();
     synchronize(site,true);
-    if(!site.hasMW&&hiddenNotice())notify('Fotos de MW mantidas no aparelho e retiradas do envio.');
+    if(!site.hasMW&&hiddenNotice())notify('Fotos de MW fora do roteiro. Você ainda pode incluí-las no PDF.');
   }catch(e){input.checked=site?.hasMW!==false;fail(e)}
   finally{input.disabled=guest(site)}
 };
@@ -550,5 +556,5 @@ async function init(){
   for(const s of sites)if(s.id!==site?.id&&needsSync(s))synchronize(s);
 }
 init().catch(e=>{$('foot').textContent='Falha ao abrir os dados. Use o Chrome fora da navegação anônima e atualize a página. '+e.message});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('Sem cache offline. Mantenha a página aberta.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>notify('Sem cache offline. Mantenha a página aberta.'));
 
